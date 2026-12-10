@@ -25,3 +25,5 @@ jobs:
       - run: node --check chrome-extension/panel.js && node --check chrome-extension/background.js
       - run: python -m json.tool chrome-extension/manifest.json > /dev/null
       - run: bash -n install-chrome.sh
+      - run: node --check chrome-extension/commands.js && node --check chrome-extension/browser-agent.js && node --check chrome-extension/agent-ui.js
+      - run: node --test chrome-extension/commands.test.cjs

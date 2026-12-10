@@ -4,14 +4,14 @@ from urllib.parse import urlparse
 
 BASE = "http://127.0.0.1:11434"
 WEB_ACTIONS = frozenset({"open_url", "search", "ai_prompt"})
-LOCAL_ACTIONS = frozenset({"open_app", "type_text", "remember", "list_files", "read_file", "open_file"})
+LOCAL_ACTIONS = frozenset({"open_app", "type_text", "remember", "list_files", "read_file", "open_file","system_status","create_note","find_files"})
 
 FIELDS = {
     "open_url": ("url", 2048), "search": ("query", 1000),
     "ai_prompt": ("text", 4000), "open_app": ("name", 64),
     "type_text": ("text", 4000), "remember": ("text", 4000),
     "list_files": ("path", 1024), "read_file": ("path", 1024),
-    "open_file": ("path", 1024),
+    "open_file": ("path", 1024), "system_status": ("detail", 64), "create_note": ("text", 4000), "find_files": ("query", 200),
 }
 APP_NAMES = {"calculator", "terminal", "files", "editor", "browser"}
 
@@ -26,7 +26,7 @@ def check_action(action, allow_web=False):
     key, limit = FIELDS[kind]
     if set(action) - {"kind", key}:
         raise ValueError("Unexpected action fields")
-    value = action.get(key, "." if kind=="list_files" else None)
+    value = action.get(key, "." if kind=="list_files" else "basic" if kind=="system_status" else None)
     if not isinstance(value,str) or not value.strip() or len(value)>limit or "\0" in value:
         raise ValueError("Invalid action argument: " + key)
     if kind=="open_app" and value.lower() not in APP_NAMES:

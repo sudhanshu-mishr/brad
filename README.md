@@ -23,3 +23,6 @@ This branch is a release candidate, not a fully validated production release. Na
 
 ## Optional Chrome extension
 Follow [CHROME.md](CHROME.md) or select Chrome setup in the desktop app. Local side panel chat, explicit text selection and SARA microphone. Simple exact desktop commands bypass model inference but still require action approval. Desktop shows busy progress and restores failed chat drafts.
+
+## Agent modes
+The browser extension now works independently for exact browser commands and bounded workflows, with optional local voice packs, page inspection and approved control interaction. Connect the native host for SARA and model-assisted page action proposals. The desktop adds opt-in routine command automation, reviewed batch actions, local system status, safe new notes and shared-file name search. No arbitrary shell or unrestricted OS control. See CHROME.md and AGENT.md.

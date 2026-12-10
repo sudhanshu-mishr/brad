@@ -11,4 +11,6 @@ def quick_plan(prompt):
             return {"reply":f"Ready to open {name}. Approve the action to proceed.", "actions":[{"kind":"open_app","name":name}]}
     if p in {"list files","show my files","files dikhao"}:
         return {"reply":"Ready to list your shared folder.","actions":[{"kind":"list_files","path":"."}]}
+    if p in {"system status","pc status","system info","pc ki info"}:
+        return {"reply":"Checking local system.","actions":[{"kind":"system_status","detail":"basic"}]}
     return None

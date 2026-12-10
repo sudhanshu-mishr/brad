@@ -30,6 +30,7 @@ class Desktop:
         self.speech=None
         self.web=tk.BooleanVar(value=False)
         self.voice=tk.BooleanVar(value=True)
+        self.auto_routine=tk.BooleanVar(value=False)
         self.state=tk.StringVar(value="Starting local checks…")
         self.mode=tk.StringVar(value="LOCAL ONLY")
         root.title("BRAD — Personal intelligence")
@@ -58,6 +59,7 @@ class Desktop:
         self.web_button=ttk.Checkbutton(bar,text="Allow websites",variable=self.web,command=self.toggle_web)
         self.web_button.pack(side="left",padx=8)
         ttk.Checkbutton(bar,text="Speak replies",variable=self.voice,command=self.toggle_speech).pack(side="right")
+        ttk.Checkbutton(bar,text="Auto routine tasks",variable=self.auto_routine).pack(side="right")
         chat_frame=tk.Frame(root,bg=PANEL)
         chat_frame.pack(fill="both",expand=True,padx=24,pady=(0,12))
         scroll=ttk.Scrollbar(chat_frame)
@@ -73,6 +75,8 @@ class Desktop:
         self.action_label.pack(side="left",fill="x",expand=True)
         self.approve_button=ttk.Button(action,text="Approve action",command=self.approve)
         self.approve_button.pack(side="right",padx=3)
+        self.batch_button=ttk.Button(action,text="Run reviewed routine",command=self.batch)
+        self.batch_button.pack(side="right",padx=3)
         self.reject_button=ttk.Button(action,text="Discard actions",command=self.reject)
         self.reject_button.pack(side="right",padx=3)
         entry_frame=tk.Frame(root,bg=BG)
@@ -104,6 +108,7 @@ class Desktop:
         waiting=bool(self.session.pending)
         for button in (self.send_button,self.mic_button,self.clear_button,self.check,self.web_button):
             button.configure(state="disabled" if self.busy or waiting else "normal")
+        self.batch_button.configure(state="normal" if waiting and not self.busy and self.routine_only() else "disabled")
         for button in (self.approve_button,self.reject_button):
             button.configure(state="normal" if waiting and not self.busy else "disabled")
 
@@ -157,6 +162,7 @@ class Desktop:
                     self.append("SYSTEM",value)
                 self.show_action()
                 self.buttons()
+                if ok and kind=="plan" and self.auto_routine.get() and self.routine_only(): self.batch(auto=True)
         except queue.Empty: pass
         self.root.after(70,self.poll)
 
@@ -220,6 +226,34 @@ class Desktop:
         self.mode.set("WEB OPT-IN" if requested else "LOCAL ONLY")
         self.show_action()
         self.buttons()
+
+    def routine_only(self):
+        # Auto mode is limited to exact user-authored shortcut requests, not arbitrary model plans.
+        from fast_commands import quick_plan
+        pending=list(self.session.pending)
+        return bool(pending) and all(a["kind"] in {"list_files","find_files","system_status","open_app"} and a.get("name")!="terminal" for a in pending)
+
+    def batch(self,auto=False):
+        if self.busy or not self.routine_only(): return
+        actions=list(self.session.pending)
+        from fast_commands import quick_plan
+        if auto:
+            history=self.session.context()
+            user=next((x["text"] for x in reversed(history) if x["role"]=="user"),"")
+            exact=quick_plan(user)
+            if not exact or exact["actions"]!=actions: return
+        elif not messagebox.askyesno("Run routine tasks",json.dumps(actions,ensure_ascii=False,indent=2)):
+            return
+        approved=[self.session.approve(a) for a in actions]
+        self.displayed=None
+        def work():
+            out=[]
+            for a in approved:
+                try: out.append(brad.execute(a,False))
+                except Exception as exc:
+                    out.append("Stopped: "+str(exc));break
+            return "\n".join(out)
+        self.run("action",work,"Running routine tasks…")
 
     def approve(self):
         if self.busy or not self.displayed: return
