@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlparse, quote_plus
 from local_runtime import local_chat, require_local_model, check_action
+from fast_commands import quick_plan
 
 HOME=Path.home()
 DATA=HOME/'.local/share/brad'
@@ -38,6 +39,8 @@ def scoped(path='.'):
 def plan(prompt, allow_web=False, history=None):
     if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>4000:
         raise ValueError('Enter a request of 1–4000 characters')
+    immediate=quick_plan(prompt)
+    if immediate is not None: return immediate
     require_local_model(MODEL)
     policy = ("Web actions are enabled by the operator but may fail without internet. Never claim a web action succeeded before it runs."
               if allow_web else "Local-only mode: search, external URLs and other AI websites are unavailable. Explain this instead of proposing a web action. Local knowledge is still available; say when you do not know.")
@@ -46,7 +49,7 @@ def plan(prompt, allow_web=False, history=None):
     return p
 APPS={'calculator':['gnome-calculator'],'terminal':['x-terminal-emulator'],'files':['xdg-open',str(ROOT)],'editor':['gedit'],'browser':['xdg-open','about:blank']}
 def execute(a, allow_web=False):
-    check_action(a, allow_web)
+    a=check_action(a, allow_web)
     k=a['kind']
     if k=='open_url':
         u=a['url']; parsed=urlparse(u)

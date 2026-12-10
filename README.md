@@ -20,3 +20,6 @@ The launcher does not install or download anything. The CLI remains available vi
 Run the setup tests, then follow [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) while disconnected. See [SETUP.md](SETUP.md), [SARA.md](SARA.md), [OFFLINE.md](OFFLINE.md).
 
 This branch is a release candidate, not a fully validated production release. Native model inference, desktop behavior and network isolation require tests on the target device.
+
+## Optional Chrome extension
+Follow [CHROME.md](CHROME.md) or select Chrome setup in the desktop app. Local side panel chat, explicit text selection and SARA microphone. Simple exact desktop commands bypass model inference but still require action approval. Desktop shows busy progress and restores failed chat drafts.

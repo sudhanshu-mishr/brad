@@ -21,3 +21,7 @@ jobs:
       - run: npm --prefix sara test
       - run: npm --prefix sara run check
       - run: bash -n setup-brad.sh start-brad.sh
+      - run: python -m compileall -q chrome_host.py install_chrome.py fast_commands.py
+      - run: node --check chrome-extension/panel.js && node --check chrome-extension/background.js
+      - run: python -m json.tool chrome-extension/manifest.json > /dev/null
+      - run: bash -n install-chrome.sh

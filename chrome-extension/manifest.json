@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "BRAD — Local AI Companion",
+  "version": "0.1.0",
+  "description": "Private on-device assistant with SARA voice and selected-text help.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "sidePanel",
+    "nativeMessaging",
+    "activeTab",
+    "scripting"
+  ],
+  "action": {
+    "default_title": "Open BRAD"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  }
+}

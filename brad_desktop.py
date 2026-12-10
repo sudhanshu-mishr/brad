@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import threading
 import tkinter as tk
+from pathlib import Path
 from tkinter import ttk, messagebox
 import brad
 from desktop_session import DesktopSession
@@ -25,6 +26,7 @@ class Desktop:
         self.busy=False
         self.closing=False
         self.displayed=None
+        self.last_prompt=None
         self.speech=None
         self.web=tk.BooleanVar(value=False)
         self.voice=tk.BooleanVar(value=True)
@@ -52,6 +54,7 @@ class Desktop:
         self.check.pack(side="left",padx=3)
         self.clear_button=ttk.Button(bar,text="New chat",command=self.clear)
         self.clear_button.pack(side="left",padx=3)
+        ttk.Button(bar,text="Chrome setup",command=self.chrome_setup).pack(side="left",padx=3)
         self.web_button=ttk.Checkbutton(bar,text="Allow websites",variable=self.web,command=self.toggle_web)
         self.web_button.pack(side="left",padx=8)
         ttk.Checkbutton(bar,text="Speak replies",variable=self.voice,command=self.toggle_speech).pack(side="right")
@@ -81,7 +84,11 @@ class Desktop:
         self.mic_button.pack(side="left",padx=(8,4))
         self.send_button=ttk.Button(entry_frame,text="Send",command=self.send)
         self.send_button.pack(side="left",padx=4)
+        self.progress=ttk.Progressbar(root,mode="indeterminate")
+        self.progress.pack(fill="x",padx=24,pady=(0,6))
         tk.Label(root,textvariable=self.state,bg=BG,fg=MUTED,anchor="w",wraplength=860,justify="left").pack(fill="x",padx=24,pady=(0,16))
+        root.bind("<Control-m>",lambda event:self.record())
+        self.entry.focus_set()
         self.append("BRAD","Namaste! Speak in Hinglish or type your request. I run locally. Review every proposed action before it is executed. Ctrl+Enter sends; a recorded transcript is editable before you send.")
         self.root.after(70,self.poll)
         self.diagnose()
@@ -103,6 +110,7 @@ class Desktop:
     def run(self,kind,fn,status):
         if self.busy or self.closing: return
         self.busy=True
+        self.progress.start(18)
         self.state.set(status)
         self.buttons()
         def work():
@@ -119,11 +127,17 @@ class Desktop:
                     self.state.set(value)
                     continue
                 self.busy=False
+                self.progress.stop()
+                self.progress.configure(value=0)
                 self.state.set("Ready • All inference is local")
                 if not ok:
                     self.append("SYSTEM",value)
                     self.state.set("Operation failed — see details above")
                     if kind=="action": self.session.discard()
+                    if kind=="plan" and self.last_prompt and not self.entry.get("1.0","end-1c").strip():
+                        self.entry.insert("1.0",self.last_prompt)
+                        self.entry.focus_set()
+                    self.last_prompt=None
                 elif kind=="health":
                     self.append("SYSTEM",value)
                     self.state.set("System check complete")
@@ -134,6 +148,7 @@ class Desktop:
                     self.state.set("Transcript ready — review or edit, then Send")
                 elif kind=="plan":
                     prompt,plan=value
+                    self.last_prompt=None
                     self.append("BRAD",plan["reply"] or "(No text reply)")
                     for reason in self.session.accept(prompt,plan):
                         self.append("SYSTEM","Blocked action: "+reason)
@@ -164,6 +179,7 @@ class Desktop:
             self.state.set("Request exceeds 4000 characters")
             return
         self.stop_speech()
+        self.last_prompt=prompt
         self.entry.delete("1.0","end")
         self.append("YOU",prompt)
         context=self.session.context()
@@ -176,6 +192,12 @@ class Desktop:
         self.stop_speech()
         def status(message): self.events.put(("progress",True,message))
         self.run("record",lambda:listen(status=status),"Preparing microphone…")
+
+    def chrome_setup(self):
+        folder=Path(__file__).resolve().parent/"chrome-extension"
+        messagebox.showinfo("Optional Chrome extension",
+            "Open chrome://extensions, enable Developer mode, select Load unpacked and choose:\n\n"
+            +str(folder)+"\n\nCopy the extension ID and run bash install-chrome.sh YOUR_EXTENSION_ID in this repository. Keep Ollama running. See CHROME.md.")
 
     def diagnose(self):
         if self.busy or self.session.pending: return
