@@ -35,3 +35,5 @@ python brad.py
 Enter /voice, speak, then review the transcript: y uses it, e lets you edit it, Enter cancels it. BRAD passes the accepted transcript to the local Ollama language model. Desktop actions still require separate explicit confirmation. Default recording time is 10 seconds; set BRAD_VOICE_SECONDS to 1–30 seconds as needed.
 
 After installing dependencies, speech recognition is offline; model fetching is disabled in the inference process. The PC still needs internet to access external websites. The model is loaded per utterance, which may be slow on CPU. Wake word, continuous voice and Hinglish TTS improvements are not included. Actual microphone and native model inference need testing on the target machine.
+
+For a disconnected acceptance test, see [OFFLINE.md](OFFLINE.md).

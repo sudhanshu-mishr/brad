@@ -1,3 +1,3 @@
 # BRAD
 
-Local-first personal AI assistant for Linux with SARA Hinglish Swift speech recognition, Ollama conversation, local desktop tools and a mobile LAN companion. See [SETUP.md](SETUP.md) and [SARA.md](SARA.md). This is an initial prototype, not a complete autonomous agent.
+Local-first personal AI for Linux with SARA Hinglish speech, local Ollama intelligence, SQLite memory and approved desktop actions. Starts in local-only mode. See [SETUP.md](SETUP.md), [SARA.md](SARA.md) and [OFFLINE.md](OFFLINE.md) for setup, cloud-disable configuration and disconnected tests. Prototype; not unrestricted autonomous desktop or mobile control.
