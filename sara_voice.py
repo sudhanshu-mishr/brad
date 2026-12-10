@@ -1,11 +1,11 @@
 """Microphone/file adapter for BRAD's local SARA Hinglish recognizer."""
 import argparse
+import math
+from array import array
 import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
-import tempfile
 import wave
 
 ROOT = Path(__file__).resolve().parent
@@ -25,40 +25,44 @@ def transcribe_pcm(pcm):
     if len(pcm) % 2 or not int(RATE * 0.35) * 2 <= len(pcm) <= RATE * 60 * 2:
         raise ValueError("Expected 0.35–60 seconds of 16 kHz mono PCM16 audio")
     require_setup()
-    with tempfile.TemporaryDirectory(prefix="brad-sara-") as tmp:
-        audio = Path(tmp) / "audio.pcm"
-        output = Path(tmp) / "transcript.json"
-        audio.write_bytes(pcm)
-        try:
-            result = subprocess.run(
-                ["node", str(ROOT / "sara/transcribe.mjs"), str(audio), str(output)],
-                cwd=ROOT, capture_output=True, text=True, timeout=300,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError("SARA inference timed out. Try a shorter recording.") from exc
-        if result.returncode != 0:
-            raise RuntimeError("SARA inference failed: " + result.stderr.strip()[-1200:])
-        data = json.loads(output.read_text(encoding="utf-8"))
-        text = data.get("text")
-        if not isinstance(text, str) or not text.strip():
-            raise RuntimeError("No speech recognized")
-        return text.strip()
+    from sara_worker import WORKER
+    return WORKER.transcribe(pcm)
 
-def listen():
+def signal_rms(pcm):
+    samples=array("h",pcm)
+    if not samples: return 0.0
+    mean=sum(samples)/len(samples)
+    return math.sqrt(sum((value-mean)**2 for value in samples)/len(samples))
+
+def listen(status=print):
     require_setup()
     import sounddevice as sd
-    seconds = int(os.environ.get("BRAD_VOICE_SECONDS", "10"))
-    if not 1 <= seconds <= 30:
-        raise ValueError("BRAD_VOICE_SECONDS must be between 1 and 30")
-    print(f"SARA listening for {seconds} seconds. Speak in Hinglish...", flush=True)
-    chunks = []
-    with sd.RawInputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=1600) as stream:
-        for _ in range(seconds * 10):
-            data, overflow = stream.read(1600)
-            if overflow:
-                raise RuntimeError("Microphone overflow; please record again")
-            chunks.append(bytes(data))
-    print("SARA is transcribing on your CPU...", flush=True)
+    seconds=int(os.environ.get("BRAD_VOICE_SECONDS","15"))
+    threshold=float(os.environ.get("BRAD_VAD_RMS","300"))
+    if not 1<=seconds<=30 or not 30<=threshold<=5000:
+        raise ValueError("Invalid voice duration or BRAD_VAD_RMS")
+    status("Listening… speak in Hinglish (stops after a short silence)")
+    chunks=[]
+    voiced=0
+    silence=0
+    with sd.RawInputStream(samplerate=RATE,channels=1,dtype="int16",blocksize=1600) as stream:
+        for i in range(seconds*10):
+            data,overflow=stream.read(1600)
+            if overflow: raise RuntimeError("Microphone overflow; please record again")
+            pcm=bytes(data)
+            chunks.append(pcm)
+            if signal_rms(pcm)>=threshold:
+                voiced+=1
+                silence=0
+            else:
+                silence+=1
+            if voiced>=3 and silence>=10:
+                break
+            if voiced==0 and i>=39:
+                break
+    if voiced<3:
+        raise RuntimeError("No clear speech detected. Check the microphone or adjust BRAD_VAD_RMS.")
+    status("Transcribing locally with SARA…")
     return transcribe_pcm(b"".join(chunks))
 
 def transcribe_wav(path):

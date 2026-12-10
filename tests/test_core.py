@@ -10,5 +10,5 @@ class CoreTests(unittest.TestCase):
     def test_bad_action(self):
         with self.assertRaises(ValueError): brad.execute({'kind':'shell','command':'ls'})
     def test_bad_url(self):
-        with self.assertRaises(ValueError): brad.execute({'kind':'open_url','url':'file:///etc/passwd'})
+        with self.assertRaises(ValueError): brad.execute({'kind':'open_url','url':'file:///etc/passwd'},allow_web=True)
 if __name__=='__main__': unittest.main()

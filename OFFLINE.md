@@ -40,3 +40,6 @@ No external connectivity probe or automatic internet detection. Browser launch i
 ## Security boundary
 
 Local-only blocks built-in web actions, disables Requests proxy inheritance and redirects, rejects known cloud or missing model descriptors, and requires the operator to configure Ollama's server-side cloud disable option. It is not an OS-level network sandbox: browsers, launched apps, desktop typing and local services may communicate independently when connectivity is available. Use actual network disconnection or OS firewall controls if hard network isolation is needed. A successful doctor check does not verify all network traffic. BRAD does not initiate automatic updates, remote inference or model fetching.
+
+## Native desktop
+After setup, `bash start-brad.sh` starts the local GUI and attempts to start a local-only Ollama process if no existing service responds. No automatic installs. Existing service cloud settings remain the operator's responsibility. The GUI website switch is equivalent to CLI web opt-in and resets at restart. Test actual disconnected operation using [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).

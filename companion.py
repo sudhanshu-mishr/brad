@@ -1,8 +1,11 @@
 """Read-only mobile companion. HTTPS required; no remote desktop actions."""
 import os, secrets, hmac
+import threading
 from flask import Flask, request, abort, render_template_string, send_file
 from brad import scoped, ROOT, plan
 app=Flask(__name__)
+app.config['MAX_CONTENT_LENGTH']=16384
+CHAT_LOCK=threading.BoundedSemaphore(1)
 TOKEN=os.environ.get('BRAD_TOKEN') or secrets.token_urlsafe(32)
 PAGE="""<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>BRAD Companion</title><style>body{background:#10151e;color:#e4f5ff;font:17px system-ui;padding:24px;max-width:640px;margin:auto}a{color:#80dfff}input,button{padding:12px;margin:6px 0;max-width:95%}li{padding:9px;overflow-wrap:anywhere}</style><h1>BRAD / COMPANION</h1><p>Private local network · read-only</p><form method=post action="/chat"><input name=q placeholder="Ask BRAD"><button>Ask</button></form><pre style="white-space:pre-wrap">{{reply}}</pre><h2>Files</h2><ul>{% for name,path,isdir in items %}<li><a href="{{url_for('index' if isdir else 'download',p=path)}}">{{name}}{{' /' if isdir else ''}}</a></li>{% endfor %}</ul>"""
 @app.before_request
@@ -34,8 +37,15 @@ def download():
     except (ValueError,OSError): abort(404)
 @app.post('/chat')
 def chat():
-    try: reply=plan(request.form.get('q','')[:4000])['reply']
-    except Exception: reply='Local AI unavailable.'
+    q=request.form.get('q','').strip()
+    if not q or len(q)>4000: abort(400)
+    if not CHAT_LOCK.acquire(blocking=False): return ('Local assistant is busy. Try again.',429)
+    try:
+        reply=plan(q)['reply']
+    except Exception:
+        reply='Local AI unavailable.'
+    finally:
+        CHAT_LOCK.release()
     return render_template_string(PAGE,items=[],reply=reply)
 if __name__=='__main__':
     cert=os.environ.get('BRAD_CERT')

@@ -1,0 +1,262 @@
+"""BRAD native Linux desktop. No web server or remote frontend."""
+import json
+import queue
+import shutil
+import subprocess
+import threading
+import tkinter as tk
+from tkinter import ttk, messagebox
+import brad
+from desktop_session import DesktopSession
+from sara_voice import listen, require_setup
+from sara_worker import close_worker
+
+BG="#0b1018"
+PANEL="#151e2b"
+TEXT="#e3edf6"
+MUTED="#9cb1c4"
+ACCENT="#86ebd2"
+
+class Desktop:
+    def __init__(self,root):
+        self.root=root
+        self.session=DesktopSession()
+        self.events=queue.Queue()
+        self.busy=False
+        self.closing=False
+        self.displayed=None
+        self.speech=None
+        self.web=tk.BooleanVar(value=False)
+        self.voice=tk.BooleanVar(value=True)
+        self.state=tk.StringVar(value="Starting local checks…")
+        self.mode=tk.StringVar(value="LOCAL ONLY")
+        root.title("BRAD — Personal intelligence")
+        root.geometry("1000x720")
+        root.minsize(700,520)
+        root.configure(bg=BG)
+        root.protocol("WM_DELETE_WINDOW",self.close)
+        style=ttk.Style(root)
+        style.theme_use("clam")
+        style.configure("TButton",background=PANEL,foreground=TEXT,padding=(11,9),font=("DejaVu Sans",10))
+        style.map("TButton",background=[("active","#254257")],foreground=[("disabled","#647689")])
+        style.configure("TCheckbutton",background=BG,foreground=TEXT,padding=6)
+        style.map("TCheckbutton",background=[("active",BG)])
+        header=tk.Frame(root,bg=BG)
+        header.pack(fill="x",padx=24,pady=(20,12))
+        tk.Label(header,text="B R A D",font=("DejaVu Sans",25,"bold"),fg=ACCENT,bg=BG).pack(side="left")
+        tk.Label(header,textvariable=self.mode,font=("DejaVu Sans",10,"bold"),fg=ACCENT,bg=BG).pack(side="right")
+        tk.Label(root,text="PERSONAL INTELLIGENCE   /   SARA HINGLISH   /   ON-DEVICE",fg=MUTED,bg=BG,font=("DejaVu Sans",10)).pack(anchor="w",padx=26)
+        bar=tk.Frame(root,bg=BG)
+        bar.pack(fill="x",padx=20,pady=8)
+        self.check=ttk.Button(bar,text="Check system",command=self.diagnose)
+        self.check.pack(side="left",padx=3)
+        self.clear_button=ttk.Button(bar,text="New chat",command=self.clear)
+        self.clear_button.pack(side="left",padx=3)
+        self.web_button=ttk.Checkbutton(bar,text="Allow websites",variable=self.web,command=self.toggle_web)
+        self.web_button.pack(side="left",padx=8)
+        ttk.Checkbutton(bar,text="Speak replies",variable=self.voice,command=self.toggle_speech).pack(side="right")
+        chat_frame=tk.Frame(root,bg=PANEL)
+        chat_frame.pack(fill="both",expand=True,padx=24,pady=(0,12))
+        scroll=ttk.Scrollbar(chat_frame)
+        scroll.pack(side="right",fill="y")
+        self.chat=tk.Text(chat_frame,wrap="word",bg=PANEL,fg=TEXT,insertbackground=TEXT,relief="flat",padx=16,pady=14,font=("DejaVu Sans",11),yscrollcommand=scroll.set,state="disabled")
+        self.chat.pack(fill="both",expand=True)
+        scroll.configure(command=self.chat.yview)
+        for tag,color in [("BRAD",ACCENT),("YOU","#b9d1ff"),("SYSTEM",MUTED),("ACTION","#ffd89c")]:
+            self.chat.tag_configure(tag,foreground=color,font=("DejaVu Sans",10,"bold"))
+        action=tk.Frame(root,bg=BG)
+        action.pack(fill="x",padx=24,pady=(0,8))
+        self.action_label=tk.Label(action,text="No pending actions",bg=BG,fg=MUTED,anchor="w")
+        self.action_label.pack(side="left",fill="x",expand=True)
+        self.approve_button=ttk.Button(action,text="Approve action",command=self.approve)
+        self.approve_button.pack(side="right",padx=3)
+        self.reject_button=ttk.Button(action,text="Discard actions",command=self.reject)
+        self.reject_button.pack(side="right",padx=3)
+        entry_frame=tk.Frame(root,bg=BG)
+        entry_frame.pack(fill="x",padx=24,pady=(0,8))
+        self.entry=tk.Text(entry_frame,height=3,wrap="word",font=("DejaVu Sans",11),bg=PANEL,fg=TEXT,insertbackground=TEXT,padx=10,pady=8,relief="flat")
+        self.entry.pack(side="left",fill="x",expand=True)
+        self.entry.bind("<Control-Return>",self.send_key)
+        self.mic_button=ttk.Button(entry_frame,text="Mic / SARA",command=self.record)
+        self.mic_button.pack(side="left",padx=(8,4))
+        self.send_button=ttk.Button(entry_frame,text="Send",command=self.send)
+        self.send_button.pack(side="left",padx=4)
+        tk.Label(root,textvariable=self.state,bg=BG,fg=MUTED,anchor="w",wraplength=860,justify="left").pack(fill="x",padx=24,pady=(0,16))
+        self.append("BRAD","Namaste! Speak in Hinglish or type your request. I run locally. Review every proposed action before it is executed. Ctrl+Enter sends; a recorded transcript is editable before you send.")
+        self.root.after(70,self.poll)
+        self.diagnose()
+
+    def append(self,who,text):
+        self.chat.configure(state="normal")
+        self.chat.insert("end",who+"\n",who)
+        self.chat.insert("end",str(text)+"\n\n")
+        self.chat.see("end")
+        self.chat.configure(state="disabled")
+
+    def buttons(self):
+        waiting=bool(self.session.pending)
+        for button in (self.send_button,self.mic_button,self.clear_button,self.check,self.web_button):
+            button.configure(state="disabled" if self.busy or waiting else "normal")
+        for button in (self.approve_button,self.reject_button):
+            button.configure(state="normal" if waiting and not self.busy else "disabled")
+
+    def run(self,kind,fn,status):
+        if self.busy or self.closing: return
+        self.busy=True
+        self.state.set(status)
+        self.buttons()
+        def work():
+            try: self.events.put((kind,True,fn()))
+            except Exception as exc: self.events.put((kind,False,str(exc)[:1600]))
+        threading.Thread(target=work,daemon=True).start()
+
+    def poll(self):
+        if self.closing: return
+        try:
+            while True:
+                kind,ok,value=self.events.get_nowait()
+                if kind=="progress":
+                    self.state.set(value)
+                    continue
+                self.busy=False
+                self.state.set("Ready • All inference is local")
+                if not ok:
+                    self.append("SYSTEM",value)
+                    self.state.set("Operation failed — see details above")
+                    if kind=="action": self.session.discard()
+                elif kind=="health":
+                    self.append("SYSTEM",value)
+                    self.state.set("System check complete")
+                elif kind=="record":
+                    self.entry.delete("1.0","end")
+                    self.entry.insert("1.0",value)
+                    self.entry.focus_set()
+                    self.state.set("Transcript ready — review or edit, then Send")
+                elif kind=="plan":
+                    prompt,plan=value
+                    self.append("BRAD",plan["reply"] or "(No text reply)")
+                    for reason in self.session.accept(prompt,plan):
+                        self.append("SYSTEM","Blocked action: "+reason)
+                    if self.voice.get(): self.say(plan["reply"])
+                elif kind=="action":
+                    self.append("SYSTEM",value)
+                self.show_action()
+                self.buttons()
+        except queue.Empty: pass
+        self.root.after(70,self.poll)
+
+    def show_action(self):
+        action=self.session.next_action()
+        if action and action!=self.displayed:
+            self.append("ACTION",json.dumps(action,ensure_ascii=False,indent=2))
+        self.displayed=action
+        self.action_label.configure(text=(str(len(self.session.pending))+" awaiting approval · "+action["kind"]) if action else "No pending actions")
+
+    def send_key(self,event):
+        self.send()
+        return "break"
+
+    def send(self):
+        if self.busy or self.session.pending: return
+        prompt=self.entry.get("1.0","end-1c").strip()
+        if not prompt: return
+        if len(prompt)>4000:
+            self.state.set("Request exceeds 4000 characters")
+            return
+        self.stop_speech()
+        self.entry.delete("1.0","end")
+        self.append("YOU",prompt)
+        context=self.session.context()
+        web=self.session.allow_web
+        self.run("plan",lambda:(prompt,brad.plan(prompt,web,history=context)),"Thinking locally…")
+
+    def record(self):
+        if self.busy or self.session.pending: return
+        if self.entry.get("1.0","end-1c").strip() and not messagebox.askyesno("Replace draft?","Replace the current draft with a new voice recording?"): return
+        self.stop_speech()
+        def status(message): self.events.put(("progress",True,message))
+        self.run("record",lambda:listen(status=status),"Preparing microphone…")
+
+    def diagnose(self):
+        if self.busy or self.session.pending: return
+        def checks():
+            output=[]
+            for name,fn in [("Local LLM",lambda:brad.require_local_model(brad.MODEL)),("SARA assets",require_setup)]:
+                try: fn(); output.append(name+": ready")
+                except Exception as exc: output.append(name+": "+str(exc))
+            output.append("Speech output: "+("eSpeak NG available" if shutil.which("espeak-ng") else "not installed"))
+            output.append("Shared folder: "+str(brad.ROOT))
+            return "\n".join(output)
+        self.run("health",checks,"Checking local dependencies…")
+
+    def toggle_web(self):
+        requested=self.web.get()
+        if requested and not messagebox.askyesno("Enable websites?","External websites may receive your queries. AI inference remains local. Allow website actions for this session?"):
+            requested=False
+        self.web.set(requested)
+        self.session.set_web(requested)
+        self.mode.set("WEB OPT-IN" if requested else "LOCAL ONLY")
+        self.show_action()
+        self.buttons()
+
+    def approve(self):
+        if self.busy or not self.displayed: return
+        try: action=self.session.approve(self.displayed)
+        except (ValueError,PermissionError) as exc:
+            self.append("SYSTEM",str(exc)); self.reject(); return
+        self.displayed=None
+        if action["kind"] in {"type_text","ai_prompt"}:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(action["text"])
+            self.append("SYSTEM","Draft copied to clipboard. Paste it yourself into the intended field; nothing is sent automatically.")
+            if action["kind"]=="ai_prompt":
+                self.run("action",lambda:brad.execute({"kind":"open_url","url":"https://chatgpt.com/"},self.session.allow_web),"Opening external AI website…")
+            else:
+                self.show_action(); self.buttons()
+            return
+        web=self.session.allow_web
+        self.run("action",lambda:brad.execute(action,web),"Executing approved action…")
+
+    def reject(self):
+        self.session.discard()
+        self.append("SYSTEM","Remaining proposed actions discarded.")
+        self.show_action()
+        self.buttons()
+
+    def say(self,text):
+        self.stop_speech()
+        if text.strip() and shutil.which("espeak-ng"):
+            try: self.speech=subprocess.Popen(["espeak-ng","-s","165","--",text[:1500]],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            except OSError: self.append("SYSTEM","Speech output unavailable.")
+
+    def stop_speech(self):
+        if self.speech is not None:
+            if self.speech.poll() is None: self.speech.terminate()
+            self.speech=None
+
+    def toggle_speech(self):
+        if not self.voice.get(): self.stop_speech()
+
+    def clear(self):
+        if self.busy or self.session.pending: return
+        self.stop_speech()
+        self.session.clear()
+        self.chat.configure(state="normal")
+        self.chat.delete("1.0","end")
+        self.chat.configure(state="disabled")
+        self.append("BRAD","New conversation. Explicitly saved memory remains on this device.")
+
+    def close(self):
+        if self.busy and not messagebox.askyesno("Quit BRAD?","A local task is in progress. Close anyway?"): return
+        self.closing=True
+        self.stop_speech()
+        close_worker()
+        self.root.destroy()
+
+def main():
+    root=tk.Tk()
+    Desktop(root)
+    root.mainloop()
+
+if __name__=="__main__":
+    main()

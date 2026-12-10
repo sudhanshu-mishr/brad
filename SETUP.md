@@ -16,3 +16,6 @@ Current limitations: no native APK, screen perception, unattended multi-step bro
 
 ## Offline-first operation
 See [OFFLINE.md](OFFLINE.md) for local-only Ollama configuration, readiness checks and disconnected acceptance tests. Website actions are disabled by default; use /web-on to opt in and /web-off to disable again.
+
+## Desktop release candidate
+Use `bash setup-brad.sh` (once online) and `bash start-brad.sh` for the native GUI after installing python3-tk and configuring Ollama. Default shared root is now ~/BRAD Share. Website access starts disabled. GUI draft actions copy text for manual paste instead of blindly typing into the active window. See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).

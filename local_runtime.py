@@ -1,9 +1,19 @@
 """Local-only inference transport and explicit web-action policy."""
 import requests
+from urllib.parse import urlparse
 
 BASE = "http://127.0.0.1:11434"
 WEB_ACTIONS = frozenset({"open_url", "search", "ai_prompt"})
 LOCAL_ACTIONS = frozenset({"open_app", "type_text", "remember", "list_files", "read_file", "open_file"})
+
+FIELDS = {
+    "open_url": ("url", 2048), "search": ("query", 1000),
+    "ai_prompt": ("text", 4000), "open_app": ("name", 64),
+    "type_text": ("text", 4000), "remember": ("text", 4000),
+    "list_files": ("path", 1024), "read_file": ("path", 1024),
+    "open_file": ("path", 1024),
+}
+APP_NAMES = {"calculator", "terminal", "files", "editor", "browser"}
 
 def check_action(action, allow_web=False):
     if not isinstance(action, dict) or not isinstance(action.get("kind"), str):
@@ -13,6 +23,19 @@ def check_action(action, allow_web=False):
         raise PermissionError("External sites require explicit /web-on permission.")
     if kind not in LOCAL_ACTIONS and kind not in WEB_ACTIONS:
         raise ValueError("Unknown action")
+    key, limit = FIELDS[kind]
+    if set(action) - {"kind", key}:
+        raise ValueError("Unexpected action fields")
+    value = action.get(key, "." if kind=="list_files" else None)
+    if not isinstance(value,str) or not value.strip() or len(value)>limit or "\0" in value:
+        raise ValueError("Invalid action argument: " + key)
+    if kind=="open_app" and value.lower() not in APP_NAMES:
+        raise ValueError("Application is not in the supported allowlist")
+    if kind=="open_url":
+        parsed=urlparse(value)
+        if parsed.scheme not in {"https","http"} or not parsed.hostname or parsed.username or parsed.password or any(ord(c)<33 for c in value):
+            raise ValueError("Only ordinary HTTP(S) URLs without credentials are allowed")
+    return {"kind":kind,key:value}
 
 def local_request(method, path, payload=None, timeout=5):
     if path not in ("/api/tags", "/api/chat"):
@@ -44,5 +67,5 @@ def require_local_model(model):
 
 def local_chat(model, messages):
     return local_request("POST", "/api/chat", {
-        "model": model, "stream": False, "format": "json", "messages": messages,
+        "model": model, "stream": False, "format": "json", "keep_alive": "5m", "messages": messages,
     }, timeout=180)

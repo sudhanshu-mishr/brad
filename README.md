@@ -1,3 +1,22 @@
-# BRAD
+# BRAD / Personal intelligence
 
-Local-first personal AI for Linux with SARA Hinglish speech, local Ollama intelligence, SQLite memory and approved desktop actions. Starts in local-only mode. See [SETUP.md](SETUP.md), [SARA.md](SARA.md) and [OFFLINE.md](OFFLINE.md) for setup, cloud-disable configuration and disconnected tests. Prototype; not unrestricted autonomous desktop or mobile control.
+A local-first Linux desktop assistant powered by SARA Hinglish recognition and Gemma through Ollama. Native GUI, private memory, conversational context and explicitly approved computer actions. No cloud AI account or inference API is required.
+
+## Quick start (Ubuntu/Linux)
+
+Install Python 3.10+, Node 22.12+, Ollama, and OS prerequisites:
+
+    sudo apt install python3-venv python3-tk espeak-ng xclip libportaudio2
+
+Configure Ollama local-only mode and download Gemma once as documented in [OFFLINE.md](OFFLINE.md). Then:
+
+    bash setup-brad.sh
+    bash start-brad.sh
+
+The launcher does not install or download anything. The CLI remains available via python brad.py. The optional HTTPS mobile companion is a separate LAN-only preview.
+
+## Verification
+
+Run the setup tests, then follow [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) while disconnected. See [SETUP.md](SETUP.md), [SARA.md](SARA.md), [OFFLINE.md](OFFLINE.md).
+
+This branch is a release candidate, not a fully validated production release. Native model inference, desktop behavior and network isolation require tests on the target device.

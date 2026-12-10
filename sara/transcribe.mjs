@@ -2,6 +2,7 @@
 // Native ONNX CPU runtime, no browser or external inference request.
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { createInterface } from 'node:readline';
 import { env, pipeline, LogitsProcessor, LogitsProcessorList } from '@huggingface/transformers';
 import { decodePCM } from './audio.mjs';
 
@@ -30,11 +31,9 @@ class CheckpointSuppressTokens extends LogitsProcessor {
 }
 
 let engine;
-try {
-  const [input, output] = process.argv.slice(2);
-  if (!input || !output) throw new Error('Usage: node transcribe.mjs input.pcm output.json');
-  const audio = decodePCM(await readFile(input));
-  engine = await pipeline('automatic-speech-recognition', MODEL, {
+async function recognize(input) {
+  const audio=decodePCM(await readFile(input));
+  if (!engine) engine = await pipeline('automatic-speech-recognition', MODEL, {
     revision: REVISION, local_files_only: true, device: 'cpu',
     dtype: {encoder_model: 'fp32', decoder_model_merged: 'q8'},
   });
@@ -53,7 +52,30 @@ try {
   });
   const result = Array.isArray(raw) ? raw[0] : raw;
   if (typeof result?.text !== 'string' || !result.text.trim()) throw new Error('No speech recognized');
-  await writeFile(output, JSON.stringify({text: result.text.trim(), model: MODEL, revision: REVISION}));
+  return {text:result.text.trim(),model:MODEL,revision:REVISION};
+}
+
+try {
+  const [input, output] = process.argv.slice(2);
+  if (input === '--worker') {
+    // The local parent owns this process. No network listener or remote requests.
+    const lines=createInterface({input:process.stdin,crlfDelay:Infinity});
+    for await (const line of lines) {
+      let id=null;
+      try {
+        const request=JSON.parse(line);
+        id=request.id;
+        if (!Number.isSafeInteger(id) || typeof request.input !== 'string') throw new Error('Invalid worker request');
+        const result=await recognize(request.input);
+        process.stdout.write('BRAD_JSON '+JSON.stringify({id,ok:true,...result})+'\n');
+      } catch(error) {
+        process.stdout.write('BRAD_JSON '+JSON.stringify({id,ok:false,error:String(error.message ?? error).slice(0,1200)})+'\n');
+      }
+    }
+  } else {
+    if (!input || !output) throw new Error('Usage: node transcribe.mjs input.pcm output.json');
+    await writeFile(output,JSON.stringify(await recognize(input)));
+  }
 } catch (error) {
   console.error('SARA:', error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
