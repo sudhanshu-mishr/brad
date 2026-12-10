@@ -56,6 +56,7 @@ class Desktop:
         self.clear_button=ttk.Button(bar,text="New chat",command=self.clear)
         self.clear_button.pack(side="left",padx=3)
         ttk.Button(bar,text="Chrome setup",command=self.chrome_setup).pack(side="left",padx=3)
+        ttk.Button(bar,text="Mobile",command=self.mobile_setup).pack(side="left",padx=3)
         self.web_button=ttk.Checkbutton(bar,text="Allow websites",variable=self.web,command=self.toggle_web)
         self.web_button.pack(side="left",padx=8)
         ttk.Checkbutton(bar,text="Speak replies",variable=self.voice,command=self.toggle_speech).pack(side="right")
@@ -198,6 +199,12 @@ class Desktop:
         self.stop_speech()
         def status(message): self.events.put(("progress",True,message))
         self.run("record",lambda:listen(status=status),"Preparing microphone…")
+
+    def mobile_setup(self):
+        messagebox.showinfo("BRAD Mobile",
+            "Install the Android debug APK (see MOBILE.md). On a trusted Wi-Fi network run:\n\n"
+            "hostname -I\nbash start-mobile.sh --ip YOUR_PC_PRIVATE_IPV4\n\n"
+            "Keep Ollama running. Copy the private pairing code to Pair PC in BRAD Mobile. Stop the server to revoke access.")
 
     def chrome_setup(self):
         folder=Path(__file__).resolve().parent/"chrome-extension"

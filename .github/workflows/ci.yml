@@ -27,3 +27,5 @@ jobs:
       - run: bash -n install-chrome.sh
       - run: node --check chrome-extension/commands.js && node --check chrome-extension/browser-agent.js && node --check chrome-extension/agent-ui.js
       - run: node --test chrome-extension/commands.test.cjs
+      - run: python -m compileall -q mobile_server.py
+      - run: bash -n start-mobile.sh

@@ -6,3 +6,9 @@ models/
 *.sqlite3
 node_modules/
 *.part
+
+mobile/.gradle/
+mobile/**/build/
+mobile/local.properties
+*.jks
+*.keystore

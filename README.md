@@ -26,3 +26,6 @@ Follow [CHROME.md](CHROME.md) or select Chrome setup in the desktop app. Local s
 
 ## Agent modes
 The browser extension now works independently for exact browser commands and bounded workflows, with optional local voice packs, page inspection and approved control interaction. Connect the native host for SARA and model-assisted page action proposals. The desktop adds opt-in routine command automation, reviewed batch actions, local system status, safe new notes and shared-file name search. No arbitrary shell or unrestricted OS control. See CHROME.md and AGENT.md.
+
+## Native Android companion
+See [MOBILE.md](MOBILE.md) for Android 12+ setup, debug APK build, pinned TLS LAN pairing, standalone commands, SARA phone microphone transcription through the PC, and read-only PC files. No native iOS or standalone mobile LLM yet.
