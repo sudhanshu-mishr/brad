@@ -18,11 +18,18 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
-      - run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
-      - run: gradle --no-daemon -p mobile assembleDebug
+          gradle-version: '8.13'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: gradle --no-daemon -p mobile assembleOfflineDebug assembleLanDebug
+      - name: Verify offline APK cannot use network sockets
+        run: |
+          APK=$(find mobile/app/build/outputs/apk/offline/debug -name '*.apk' -print -quit)
+          test -n "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" > /tmp/brad-permissions.txt
+          cat /tmp/brad-permissions.txt
+          if grep -F 'android.permission.INTERNET' /tmp/brad-permissions.txt; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: brad-mobile-debug
-          path: mobile/app/build/outputs/apk/debug/app-debug.apk
+          path: mobile/app/build/outputs/apk/*/debug/*.apk
           if-no-files-found: error

@@ -25,7 +25,7 @@ import java.util.regex.*;
 
 public class MainActivity extends Activity {
     private static final int BG=0xff0b1018,PANEL=0xff151e2b,ACCENT=0xff86ebd2,FG=0xffe3edf6,MUTED=0xff9cb1c4;
-    private static final int MIC=10,OPEN=11,SAVE=12;
+    private static final int MIC=10,OPEN=11,SAVE=12,MODEL=13;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final ArrayList<Button> controls=new ArrayList<>();
     private LinearLayout body,chat,files;
@@ -33,6 +33,13 @@ public class MainActivity extends Activity {
     private EditText input;
     private TextView status,badge;
     private Pairing pc;
+    private PhoneModel phoneModel;
+    private boolean usePc=false;
+    private SignalOrb orb;
+    private ProgressBar progress;
+    private String expectedModelHash="";
+    private String pendingPrompt;
+    private final ArrayDeque<String> recent=new ArrayDeque<>();
     private boolean busy,pcVoice;
     private volatile boolean foreground=true;
     private volatile boolean recording;
@@ -50,6 +57,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        phoneModel=new PhoneModel(this);
         getWindow().getDecorView().setSystemUiVisibility(0);
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(18),dp(14),dp(18),dp(12));body.setBackgroundColor(BG);
         if(Build.VERSION.SDK_INT>=35) body.setOnApplyWindowInsetsListener((v,insets)->{
@@ -57,18 +65,47 @@ public class MainActivity extends Activity {
             v.setPadding(dp(18),dp(14)+bars.top,dp(18),dp(12)+bars.bottom);return insets;
         });
         setContentView(body);
-        TextView title=text("B R A D",28,ACCENT);title.setTypeface(null,Typeface.BOLD);body.addView(title);
-        badge=text("PHONE ONLY · LOCAL COMMANDS",11,MUTED);body.addView(badge);
-        LinearLayout row=row();button(row,"Pair PC",this::pair);button(row,"Disconnect",this::disconnect);button(row,"New chat",()->{chat.removeAllViews();say("Namaste. What can I do for you?");});body.addView(row);
+        LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
+        orb=new SignalOrb(this);header.addView(orb,new LinearLayout.LayoutParams(dp(62),dp(62)));
+        LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);brand.setPadding(dp(9),0,0,0);
+        TextView title=text("B R A D",27,ACCENT);title.setTypeface(null,Typeface.BOLD);brand.addView(title);
+        badge=text("",11,MUTED);brand.addView(badge);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));body.addView(header);
+        updateBadge();
+        LinearLayout row=row();button(row,"Local model",this::modelSetup);
+        if(BuildConfig.LAN_ENABLED)button(row,"Devices",this::devices);
+        button(row,"New chat",()->{chat.removeAllViews();recent.clear();say("Namaste. What can I do for you?");});body.addView(row);
         scroll=new ScrollView(this);chat=new LinearLayout(this);chat.setOrientation(LinearLayout.VERTICAL);scroll.addView(chat);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         files=new LinearLayout(this);files.setOrientation(LinearLayout.VERTICAL);files.setVisibility(View.GONE);chat.addView(files);
-        LinearLayout tools=row();button(tools,"PC files",()->list("."));button(tools,"Phone files",this::pickFile);button(tools,"Notes",this::showNotes);body.addView(tools);
+        LinearLayout tools=row();if(BuildConfig.LAN_ENABLED)button(tools,"PC files",()->list("."));button(tools,"Files",this::pickFile);button(tools,"Notes",this::showNotes);body.addView(tools);
         input=new EditText(this);input.setTextColor(FG);input.setHintTextColor(MUTED);input.setHint("Ask or command BRAD…");input.setTextSize(15);input.setMinLines(2);input.setMaxLines(4);input.setBackground(round(PANEL));input.setPadding(dp(12),dp(8),dp(12),dp(8));body.addView(input,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout actions=row();button(actions,"Local mic",()->voice(false));button(actions,"SARA / PC",()->voice(true));button(actions,"Send",this::send);body.addView(actions);
+        LinearLayout actions=row();button(actions,"Local mic",()->voice(false));if(BuildConfig.LAN_ENABLED)button(actions,"SARA / PC",()->voice(true));button(actions,"Send",this::send);body.addView(actions);
         LinearLayout extra=row();button(extra,"Speak reply",this::speak);button(extra,"Stop voice",this::stopVoice);body.addView(extra);
-        status=text("Offline commands ready",12,MUTED);body.addView(status);
-        say("Namaste! I can save notes, open phone documents, show the time, open settings and connect to BRAD on your PC. Pair your PC for full local AI and SARA Hinglish recognition.");
+        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);progress.setVisibility(View.INVISIBLE);body.addView(progress,new LinearLayout.LayoutParams(-1,dp(3)));
+        status=text("Ready · no cloud AI",12,MUTED);body.addView(status);
+        say(phoneModel.installed()?"Namaste. Your local model is installed. Ask me something in English or Hinglish.":"Namaste. Import a local model once to unlock AI conversations without Wi-Fi or a PC. Notes, files and basic commands work immediately.");
         tts=new TextToSpeech(this,result->{ttsReady=result==TextToSpeech.SUCCESS;});
+    }
+    private void updateBadge(){
+        badge.setText(usePc&&pc!=null?"PAIRED PC · PRIVATE LAN":phoneModel.installed()?"ON-DEVICE AI · LOCAL ONLY":"PHONE ONLY · IMPORT MODEL");
+    }
+    private void modelSetup(){
+        String details=(phoneModel.installed()?"Local model installed.":"No model imported yet.")+"\nImport a compatible .litertlm file from local storage, e.g. Gemma 3 1B IT q4. Model weights stay on the phone. BRAD never downloads a model automatically.";
+        EditText hash=new EditText(this);hash.setSingleLine(true);hash.setTextSize(12);hash.setHint("Trusted SHA-256 (optional)");
+        new AlertDialog.Builder(this).setTitle("On-device intelligence").setMessage(details).setView(hash)
+            .setNegativeButton("Close",null).setPositiveButton("Import model",(dialog,w)->{
+                expectedModelHash=hash.getText().toString().trim();
+                if(!expectedModelHash.isEmpty()&&!expectedModelHash.matches("(?i)[a-f0-9]{64}")){status.setText("Invalid SHA-256");return;}
+                Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);picker.setType("application/octet-stream");picker.addCategory(Intent.CATEGORY_OPENABLE);
+                try{startActivityForResult(picker,MODEL);}catch(ActivityNotFoundException ex){status.setText("Model file picker unavailable");}
+            }).setNeutralButton("Use phone AI",(dialog,w)->{usePc=false;recent.clear();updateBadge();status.setText("Phone-local mode selected");}).show();
+    }
+    private void devices(){
+        if(!BuildConfig.LAN_ENABLED)return;
+        if(pc==null){pair();return;}
+        new AlertDialog.Builder(this).setTitle("Paired PC").setMessage("PC "+pc.ip+" · private Wi-Fi. Phone AI remains independent. Choose which device answers chat; no automatic fallback.")
+            .setPositiveButton("Use phone AI",(d,w)->{usePc=false;recent.clear();updateBadge();})
+            .setNeutralButton("Use PC AI",(d,w)->{usePc=true;recent.clear();updateBadge();})
+            .setNegativeButton("Disconnect",(d,w)->disconnect()).show();
     }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private GradientDrawable round(int color){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(12));return d;}
@@ -77,6 +114,8 @@ public class MainActivity extends Activity {
     private void button(LinearLayout parent,String name,Runnable action){
         Button b=new Button(this);b.setText(name);b.setTextSize(12);b.setAllCaps(false);b.setTextColor(FG);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(PANEL));b.setOnClickListener(v->action.run());
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(2),dp(3),dp(2),dp(3));parent.addView(b,p);
+        b.setMinHeight(dp(44));
+        if(name.equals("Send")){b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENT));b.setTextColor(BG);}
         if(!name.equals("Stop voice"))controls.add(b);
     }
     private void log(String who,String value){
@@ -86,38 +125,48 @@ public class MainActivity extends Activity {
         scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
     }
     private void say(String value){lastReply=value;log("BRAD",value);}
-    private void setBusy(boolean value,String label){busy=value;for(Button b:controls)b.setEnabled(!value);input.setEnabled(!value);status.setText(label);}
+    private void setBusy(boolean value,String label){busy=value;for(Button b:controls)b.setEnabled(!value);input.setEnabled(!value);status.setText(label);if(orb!=null)orb.active(value);if(progress!=null)progress.setVisibility(value?View.VISIBLE:View.INVISIBLE);}
     private void job(String label,Job task,Result result){
         if(busy)return;setBusy(true,label);
         worker.execute(()->{
             try{Object value=task.run();runOnUiThread(()->{
-                if(isDestroyed())return;setBusy(false,"Ready");
-                if(!foreground)return;
+                if(isDestroyed())return;setBusy(false,"Ready · local");
+                if(!foreground){if(pendingPrompt!=null&&input.getText().length()==0)input.setText(pendingPrompt);pendingPrompt=null;return;}
                 try{result.accept(value);}catch(Exception e){status.setText("Error: "+e.getMessage());}
             });}
-            catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){setBusy(false,"Operation failed");if(foreground)log("SYSTEM",String.valueOf(e.getMessage()));}});}
+            catch(Exception|LinkageError e){runOnUiThread(()->{if(!isDestroyed()){setBusy(false,"Operation failed");if(pendingPrompt!=null&&input.getText().length()==0)input.setText(pendingPrompt);pendingPrompt=null;if(foreground)log("SYSTEM",String.valueOf(e.getMessage()));}});}
         });
     }
     private void pair(){
+        if(!BuildConfig.LAN_ENABLED){status.setText("Offline edition has no network permission");return;}
         EditText code=new EditText(this);code.setTextSize(12);code.setHint("Paste pairing JSON from your PC");code.setMinLines(3);
         new AlertDialog.Builder(this).setTitle("Pair on private Wi-Fi").setMessage("On your PC run: bash start-mobile.sh --ip YOUR_PRIVATE_IP. Copy the code only from your own PC. Both devices must be on the same trusted network.")
             .setView(code).setNegativeButton("Cancel",null).setPositiveButton("Connect",(dialog,which)->{
                 try{
                     Pairing candidate=new Pairing(code.getText().toString());
-                    job("Checking pinned PC certificate…",()->candidate.request("/v1/status",null,null),o->{pc=candidate;badge.setText("PAIRED · "+pc.ip+" · LOCAL LAN");say("Connected to "+pc.ip+". AI and SARA run on your PC.");});
+                    job("Checking pinned PC certificate…",()->candidate.request("/v1/status",null,null),o->{pc=candidate;updateBadge();say("Paired with "+pc.ip+". Phone-local AI remains the default. Choose Devices to use PC AI, or access shared files and SARA separately.");});
                 }catch(Exception ex){status.setText("Invalid pairing code");}
             }).show();
     }
-    private void disconnect(){pc=null;downloadPair=null;downloadName=null;downloadPath=null;badge.setText("PHONE ONLY · LOCAL COMMANDS");status.setText("Disconnected. Local notes and phone files still available.");}
+    private void disconnect(){pc=null;usePc=false;recent.clear();downloadPair=null;downloadName=null;downloadPath=null;updateBadge();status.setText("Disconnected. Phone-local AI and commands remain available.");}
     private void send(){
         if(busy)return;
         String q=input.getText().toString().trim();if(q.isEmpty())return;
         if(q.length()>4000){status.setText("Maximum 4,000 characters");return;}
         input.setText("");log("YOU",q);
         if(local(q))return;
-        if(pc==null){input.setText(q);say("Phone-only mode supports local commands. Pair your PC for open-ended AI questions. A standalone phone LLM is not bundled yet.");return;}
-        Pairing session=pc;
-        job("Thinking locally on your PC…",()->session.chat(q),o->say(((JSONObject)o).getString("reply")));
+        pendingPrompt=q;
+        if(usePc&&pc!=null&&BuildConfig.LAN_ENABLED){
+            Pairing session=pc;
+            job("Thinking on paired PC…",()->session.chat(q),o->{pendingPrompt=null;say(((JSONObject)o).getString("reply"));});
+            return;
+        }
+        if(!phoneModel.installed()){pendingPrompt=null;input.setText(q);say("Import a local .litertlm model using Local model. No internet or PC is needed for inference once imported.");return;}
+        String context=String.join("\n",recent);
+        job("Thinking on this phone…",()->phoneModel.answer(q,context),o->{
+            pendingPrompt=null;String reply=(String)o;recent.addLast("User: "+q);recent.addLast("BRAD: "+reply);
+            while(recent.size()>6)recent.removeFirst();say(reply);
+        });
     }
     private boolean local(String command){
         String p=command.toLowerCase(Locale.ROOT).trim().replaceAll("[.!?]+$","");
@@ -139,6 +188,7 @@ public class MainActivity extends Activity {
         }
         Matcher search=Pattern.compile("^(?:search for |google search )(.+)$",Pattern.CASE_INSENSITIVE).matcher(command);
         if(search.matches()){
+            if(!BuildConfig.LAN_ENABLED){say("This offline edition does not open internet searches. Ask the local model instead.");return true;}
             String query=search.group(1);
             new AlertDialog.Builder(this).setTitle("Open Google?").setMessage("This sends your query to Google if connected:\n"+query).setNegativeButton("Cancel",null).setPositiveButton("Open",(d,w)->launch(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/search?q="+Uri.encode(query))))).show();return true;
         }
@@ -183,7 +233,10 @@ public class MainActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null||data.getData()==null){if(request==SAVE){downloadPair=null;downloadPath=null;downloadName=null;}return;}
         Uri uri=data.getData();
-        if(request==OPEN){
+        if(request==MODEL){
+            final String hash=expectedModelHash;expectedModelHash="";
+            job("Importing model to private storage…",()->{phoneModel.close();return ModelImport.install(this,uri,hash);},o->{usePc=false;recent.clear();updateBadge();say("Local model imported. SHA-256: "+o+"\nFirst inference will validate runtime compatibility.");});
+        }else if(request==OPEN){
             Intent view=new Intent(Intent.ACTION_VIEW);String mime=getContentResolver().getType(uri);view.setDataAndType(uri,mime==null?"application/octet-stream":mime);view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);launch(view);
         }else if(request==SAVE&&downloadPair!=null&&downloadPair==pc&&downloadPath!=null){
             Pairing session=downloadPair;String path=downloadPath;downloadPair=null;downloadPath=null;downloadName=null;
@@ -199,7 +252,7 @@ public class MainActivity extends Activity {
     }
     private void voice(boolean sara){
         if(busy)return;
-        if(sara&&pc==null){status.setText("Pair your PC to use SARA");return;}
+        if(sara&&(!BuildConfig.LAN_ENABLED||pc==null)){status.setText("SARA / PC requires optional LAN pairing");return;}
         pcVoice=sara;
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},MIC);return;}
         if(sara){recordSara();return;}
@@ -250,5 +303,5 @@ public class MainActivity extends Activity {
     }
     @Override protected void onStart(){super.onStart();foreground=true;}
     @Override protected void onStop(){foreground=false;recording=false;if(recognizer!=null){recognizer.cancel();recognizer.destroy();recognizer=null;setBusy(false,"Voice stopped");}if(tts!=null)tts.stop();super.onStop();}
-    @Override protected void onDestroy(){recording=false;if(recognizer!=null)recognizer.destroy();if(tts!=null)tts.shutdown();worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){recording=false;if(recognizer!=null)recognizer.destroy();if(tts!=null)tts.shutdown();worker.execute(()->{try{phoneModel.close();}catch(Exception ignored){}});worker.shutdown();super.onDestroy();}
 }

@@ -8,6 +8,7 @@ globalThis.BradBrowser = (() => {
   async function execute(a){
     if(a.kind==="new"){await chrome.tabs.create({});return "New tab opened.";}
     if(a.kind==="open"||a.kind==="search"){
+      if(!document.getElementById("web-enabled")?.checked)throw Error("Web actions are off. Enable them explicitly to open an external site.");
       const url=a.kind==="search"?"https://www.google.com/search?q="+encodeURIComponent(a.query):a.url;
       if(!confirm("Open external website?\n"+url))throw Error("Navigation cancelled.");
       await chrome.tabs.create({url});return "Opened "+url+" (page load not verified).";
@@ -25,6 +26,7 @@ globalThis.BradBrowser = (() => {
       return "Switched tabs.";
     }
     if(["close","back","forward","reload"].includes(a.kind)){
+      if(a.kind!=="close"&&!document.getElementById("web-enabled")?.checked)throw Error("Navigation and reload require web opt-in.");
       if(!confirm(a.kind+" the current tab? Unsaved page data may be lost."))throw Error("Cancelled.");
       if(a.kind==="close")await chrome.tabs.remove(tab.id);
       else if(a.kind==="back")await chrome.tabs.goBack(tab.id);
@@ -57,6 +59,7 @@ globalThis.BradBrowser = (() => {
     return {tabId:tab.id,documentId:r.documentId,snapshot:r.result};
   }
   async function apply(target,action){
+    if(!document.getElementById("web-enabled")?.checked)throw Error("Page writes and clicks may communicate with a website. Enable web actions first.");
     const item=target.snapshot.items.find(x=>x.id===action.id);
     if(!item)throw Error("Target not in reviewed snapshot.");
     // All clicks and writes are explicitly reviewed; page labels are untrusted.

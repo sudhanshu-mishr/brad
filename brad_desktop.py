@@ -46,6 +46,11 @@ class Desktop:
         style.map("TCheckbutton",background=[("active",BG)])
         header=tk.Frame(root,bg=BG)
         header.pack(fill="x",padx=24,pady=(20,12))
+        self.signal=tk.Canvas(header,width=42,height=42,bg=BG,highlightthickness=0)
+        self.signal.pack(side="left",padx=(0,10))
+        self.signal.create_oval(3,3,39,39,outline="#31564f",width=1)
+        self.signal.create_oval(9,9,33,33,fill="#183833",outline=ACCENT,width=1)
+        self.signal.create_line(12,21,17,21,19,15,23,28,26,18,30,21,fill=ACCENT,width=2)
         tk.Label(header,text="B R A D",font=("DejaVu Sans",25,"bold"),fg=ACCENT,bg=BG).pack(side="left")
         tk.Label(header,textvariable=self.mode,font=("DejaVu Sans",10,"bold"),fg=ACCENT,bg=BG).pack(side="right")
         tk.Label(root,text="PERSONAL INTELLIGENCE   /   SARA HINGLISH   /   ON-DEVICE",fg=MUTED,bg=BG,font=("DejaVu Sans",10)).pack(anchor="w",padx=26)
@@ -85,6 +90,7 @@ class Desktop:
         self.entry=tk.Text(entry_frame,height=3,wrap="word",font=("DejaVu Sans",11),bg=PANEL,fg=TEXT,insertbackground=TEXT,padx=10,pady=8,relief="flat")
         self.entry.pack(side="left",fill="x",expand=True)
         self.entry.bind("<Control-Return>",self.send_key)
+        self.entry.bind("<Return>",self.enter_key)
         self.mic_button=ttk.Button(entry_frame,text="Mic / SARA",command=self.record)
         self.mic_button.pack(side="left",padx=(8,4))
         self.send_button=ttk.Button(entry_frame,text="Send",command=self.send)
@@ -156,6 +162,7 @@ class Desktop:
                     prompt,plan=value
                     self.last_prompt=None
                     self.append("BRAD",plan["reply"] or "(No text reply)")
+                    self.entry.focus_set()
                     for reason in self.session.accept(prompt,plan):
                         self.append("SYSTEM","Blocked action: "+reason)
                     if self.voice.get(): self.say(plan["reply"])
@@ -173,6 +180,12 @@ class Desktop:
             self.append("ACTION",json.dumps(action,ensure_ascii=False,indent=2))
         self.displayed=action
         self.action_label.configure(text=(str(len(self.session.pending))+" awaiting approval · "+action["kind"]) if action else "No pending actions")
+
+    def enter_key(self,event):
+        # Shift+Enter remains a newline.
+        if event.state & 1: return None
+        self.send()
+        return "break"
 
     def send_key(self,event):
         self.send()

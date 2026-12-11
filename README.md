@@ -29,3 +29,6 @@ The browser extension now works independently for exact browser commands and bou
 
 ## Native Android companion
 See [MOBILE.md](MOBILE.md) for Android 12+ setup, debug APK build, pinned TLS LAN pairing, standalone commands, SARA phone microphone transcription through the PC, and read-only PC files. No native iOS or standalone mobile LLM yet.
+
+## Local-first release 0.3
+Native Android now has a separate network-permission-free Offline APK and optional LAN APK. Import compatible LiteRT-LM weights to run AI on the phone CPU without a PC. Chrome can use the installed on-device Prompt API model on supported browsers, after explicit setup. Core desktop operation stays local via SARA/Ollama. New shared dark interface details, activity states and faster input. See MOBILE.md, CHROME.md and LOCAL_FIRST.md for setup and honest offline boundaries.

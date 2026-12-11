@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "BRAD — Local AI Companion",
-  "version": "0.2.0",
-  "description": "Local browser command agent, optional on-device voice and BRAD AI connection.",
+  "version": "0.3.0",
+  "description": "Local-first BRAD browser agent with optional device-native AI and voice.",
   "minimum_chrome_version": "116",
   "permissions": [
     "sidePanel",

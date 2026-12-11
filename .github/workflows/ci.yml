@@ -29,3 +29,4 @@ jobs:
       - run: node --test chrome-extension/commands.test.cjs
       - run: python -m compileall -q mobile_server.py
       - run: bash -n start-mobile.sh
+      - run: node --check chrome-extension/local-ai.js

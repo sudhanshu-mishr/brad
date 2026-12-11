@@ -1,28 +1,29 @@
-# BRAD Mobile — Android alpha
+# BRAD Mobile 0.2 — independent local inference
 
-Native Java Android app (Android 12+, API 31). No cloud AI API, no analytics SDK, no account. Android app includes offline rule-based commands (time, local notes, document picker, settings), optional device-native offline speech recognition, and offline TTS if a suitable installed voice is available. Local Android speech is not guaranteed to understand Roman Hinglish; the SARA/PC option uses BRAD's pinned SARA model on the paired PC. No independent mobile LLM, wake word, arbitrary app control, Accessibility Service, iOS build or Play Store publication yet.
+Two Android 12+ variants: BRAD Offline (application ID ai.brad.mobile.offline) has no INTERNET permission, and BRAD LAN (ai.brad.mobile) supports optional private PC pairing. Both default to phone-only operation, with an imported local language model. The LAN edition never falls back to the PC automatically. Android's system document providers, keyboard, recognizer, TTS, or other apps may have their own network permissions.
 
-## Build and install
-Use JDK 17, Android SDK 35, Gradle 8.9 and Android Gradle Plugin 8.7.3. Open mobile/ in Android Studio or run from the root:
+## Build
+Use JDK 17, Android SDK 35, Gradle 8.13, AGP 8.13.2 and Kotlin 2.3.21. From repository root:
 
-    gradle -p mobile assembleDebug
+    gradle -p mobile assembleOfflineDebug assembleLanDebug
 
-Debug APK: mobile/app/build/outputs/apk/debug/app-debug.apk. The Android workflow builds and uploads the debug APK on relevant pushes if Actions is enabled; see the Actions tab. Debug APK is for development, not a signed production distribution. Initial build requires dependency downloads.
+The Android Actions workflow builds both APKs and checks that the offline APK declares no INTERNET permission. Download only after the workflow succeeds. Output: mobile/app/build/outputs/apk/offline/debug/ and mobile/app/build/outputs/apk/lan/debug/. Debug builds, not signed production releases.
 
-## Pairing
-Complete the desktop setup (including SARA and local-only Ollama). Keep Ollama running. On a private trusted network run:
+## Import the phone model
+LiteRT-LM 0.16.1 is pinned; CPU backend. Obtain a compatible trusted .litertlm file separately, e.g. Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096.litertlm from https://huggingface.co/litert-community/Gemma3-1B-IT/tree/main (~584 MB; review model terms). Transfer by USB or local storage if the phone is offline. The model weights are not embedded in the APK and are not downloaded by BRAD. In Local model, optionally paste the trusted SHA-256, select Import model, and choose the file in local storage. BRAD copies it atomically into private storage (10 MiB–3 GiB limit) and displays its hash. The file is validated by the inference runtime on first generation; a size/hash alone does not establish model compatibility. Leave adequate storage for the import, cache and previous model. Low-RAM phones or unsupported processors may fail; no cloud fallback.
+
+Ask a question after import. Phone-local model initialization and inference run on a worker, with bounded recent context, and engine reuse across turns. No PC needed. Model runs on the phone CPU. No benchmark or hardware compatibility guarantee. The model generates text only; rule-based commands remain separately handled and sensitive actions require approval. New chat clears recent context. Notes remain local.
+
+## Voice
+Use Local mic (Android on-device recognition) and Speak reply (installed non-network TTS). Availability/accuracy depend on OS/language packs; install them first when needed. The standalone SARA ONNX runtime is not yet ported to Android. SARA/PC in the LAN flavor is optional and transfers explicitly recorded audio to a paired PC. No background listening. No mandatory account, telemetry or paid AI API.
+
+## Optional LAN pairing
+Only LAN edition: configure local-only Ollama/SARA on the PC, keep Ollama running, and run:
 
     hostname -I
     bash start-mobile.sh --ip YOUR_PC_PRIVATE_IPV4
 
-Use the correct Wi-Fi address (10.x.x.x, 172.16–31.x.x or 192.168.x.x), not a public IP. Allow TCP 8444 only from your trusted local network in your firewall. No internet port forwarding. The command creates an ephemeral self-signed certificate with IP SAN and high-entropy bearer token, then prints a pairing JSON code. Copy it privately to your own phone via trusted means and paste in Pair PC. The phone pins the exact certificate SHA-256 and checks certificate validity and hostname, with no redirects or cleartext fallback. Never accept codes from unknown people. Token is in memory only; new server run requires re-pairing, and certificates expire after a day. Do not paste the code into public chat or save in the repository. Stop the server to revoke all access.
+Paste the private code into Devices. Pinning verifies certificate SHA-256, validity and hostname, and bearer token authenticates requests. No redirects, cleartext or public hosts. Permit port 8444 only on trusted LAN; do not port forward. Pairing is in memory and expires at restart or certificate expiry. Use Devices to explicitly choose PC AI, or retain phone AI and browse PC files. Server remains read-only development preview. See previous pairing protocol in mobile_server.py. Downloads up to 25 MiB, scoped to BRAD Share.
 
-The server is an explicitly launched Flask development LAN preview. It exposes read-only listings and bounded file downloads from BRAD Share, local read-only chat, and bounded PCM16 audio transcription. It never executes a desktop action. Files are saved through Android's document picker; choose on-device storage for offline access. Phone-only notes are stored privately on the device, can be cleared, and aren't synchronized. Phone document picker may offer cloud providers; choose local files for offline use. The phone's local speech recognizer and installed TTS engine are platform-provided; availability differs across devices. The app uses the on-device recognizer API and only selects a non-network TTS voice.
-
-## Test matrix
-- Build/install on API 31 and API 35+, test edge-to-edge and rotation (session is in-memory and may be lost on recreation).
-- Airplane mode with Wi-Fi off: notes, time, local document picker and offline voice/tts where available. No standalone general AI.
-- Private Wi-Fi with WAN disconnected: pair, chat, SARA audio, list nested files, save and reopen downloaded file. Check the router/client isolation settings if devices cannot connect.
-- Wrong pin, token, IP, expired cert, unavailable Ollama, cancelled microphone, malformed audio, traversal, missing files, oversized download, service stop/restart. Verify no PC action execution.
-- Test UI lifecycle and cancellation. Stopping SARA capture ends recording; already transmitted audio cannot be recalled. No background listening.
-- Before a production release: real hardware and network testing, hardened server, lifecycle and accessibility polish, signed APK, native local LLM and improved phone automation, platform privacy review. Do not claim full offline phone AI yet.
+## Acceptance
+Test APK build on CI; verify offline APK manifest lacks INTERNET; then install on Android hardware. Import trusted compatible weights, disable mobile data and Wi-Fi, ask follow-up questions and test notes, files, offline speech and voice. Test bad/oversized model, checksum mismatch, insufficient disk, initialization failure, rotation, low RAM and app close. Test LAN edition with WAN disconnected and explicit mode switching. No silent fallback. Standalone SARA, broader phone control, iOS, verified production signing and real performance testing remain open.

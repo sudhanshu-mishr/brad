@@ -43,3 +43,6 @@ Local-only blocks built-in web actions, disables Requests proxy inheritance and 
 
 ## Native desktop
 After setup, `bash start-brad.sh` starts the local GUI and attempts to start a local-only Ollama process if no existing service responds. No automatic installs. Existing service cloud settings remain the operator's responsibility. The GUI website switch is equivalent to CLI web opt-in and resets at restart. Test actual disconnected operation using [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
+
+## Independent Android and Chrome AI
+The Android offline build now imports a .litertlm model and has no INTERNET permission. The optional LAN build uses explicit compute selection. Chrome has an optional built-in local model; hardware support and a first download are required, not a PC host. See LOCAL_FIRST.md for the current guarantees and tests.
