@@ -109,7 +109,7 @@ class Desktop:
         self.send_button.pack(side="left",padx=4)
         self.stop_button=ttk.Button(entry_frame,text="Stop",command=self.stop_generation)
         self.stop_button.pack(side="left",padx=4)
-        self.route_box=ttk.Combobox(entry_frame,textvariable=self.route,values=("Auto","Fast chat","Deep chat","Agent"),state="readonly",width=11)
+        self.route_box=ttk.Combobox(entry_frame,textvariable=self.route,values=("Auto","Fast chat","Deep chat","Agent","File agent"),state="readonly",width=11)
         self.route_box.pack(side="left",padx=4)
         self.progress=ttk.Progressbar(root,mode="indeterminate")
         self.progress.pack(fill="x",padx=24,pady=(0,6))
@@ -133,6 +133,7 @@ class Desktop:
             button.configure(state="disabled" if self.busy or waiting else "normal")
         self.route_box.configure(state="disabled" if self.busy or waiting else "readonly")
         self.batch_button.configure(state="normal" if waiting and not self.busy and self.routine_only() else "disabled")
+        self.stop_button.configure(state="normal" if self.cancel_event is not None or self.speech is not None or self.voice_stream is not None else "disabled")
         for button in (self.approve_button,self.reject_button):
             button.configure(state="normal" if waiting and not self.busy else "disabled")
 
@@ -156,9 +157,21 @@ class Desktop:
                     if self.cancel_event is None or not self.cancel_event.is_set():self.state.set(value)
                     continue
                 if kind=="delta":
+                    # Coalesce queued token chunks in one UI update without reordering events.
+                    chunks=[value]
+                    following=None
+                    for _ in range(63):
+                        try: event=self.events.get_nowait()
+                        except queue.Empty: break
+                        if event[0]=="delta":chunks.append(event[2])
+                        else:following=event;break
                     if self.cancel_event is not None and not self.cancel_event.is_set():
-                        self.delta(value)
-                    continue
+                        self.delta("".join(chunks))
+                    if following is None:continue
+                    kind,ok,value=following
+                    if kind=="progress":
+                        if self.cancel_event is None or not self.cancel_event.is_set():self.state.set(value)
+                        continue
                 cancelled=kind=="plan" and self.cancel_event is not None and self.cancel_event.is_set()
                 if kind=="plan":self.cancel_event=None
                 if cancelled:ok=False;value="Generation stopped. No actions executed."
@@ -236,6 +249,8 @@ class Desktop:
         if len(prompt)>4000:
             self.state.set("Request exceeds 4000 characters")
             return
+        route=self.route.get()
+        if route=="File agent" and not messagebox.askyesno("Local file agent","Allow BRAD to search and read visible files within your shared folder for this request?\n\n"+str(brad.ROOT)+"\n\nNo file writes, app launches or network actions."):return
         self.stop_speech()
         self.last_prompt=prompt
         self.entry.delete("1.0","end")
@@ -244,7 +259,6 @@ class Desktop:
         web=self.session.allow_web
         self.cancel_event=threading.Event()
         cancel=self.cancel_event
-        route=self.route.get()
         self.run("plan",lambda:(prompt,request(prompt,web,context,route,lambda chunk:self.events.put(("delta",True,chunk)),cancel,lambda msg:self.events.put(("progress",True,msg)))),"Thinking locally…")
 
     def delta(self,text):
@@ -265,7 +279,7 @@ class Desktop:
     def stop_generation(self):
         if self.cancel_event is not None:
             self.cancel_event.set();self.state.set("Stopping local generation…")
-        self.stop_speech()
+        self.stop_speech();self.buttons()
 
     def record(self):
         if self.busy or self.session.pending: return

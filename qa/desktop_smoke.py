@@ -32,6 +32,13 @@ def main():
                 ui.send();wait(root,lambda:not ui.busy)
                 assert "Test response." in ui.chat.get("1.0","end")
                 assert not ui.session.pending
+            ui.route.set("File agent")
+            with patch("brad_desktop.messagebox.askyesno",return_value=False),patch("brad_desktop.request") as request:
+                ui.entry.insert("1.0","Read my report")
+                ui.send()
+                request.assert_not_called()
+                assert ui.entry.get("1.0","end-1c")=="Read my report"
+            ui.entry.delete("1.0","end")
             ui.clear()
             assert "New conversation" in ui.chat.get("1.0","end")
             execute.assert_not_called()

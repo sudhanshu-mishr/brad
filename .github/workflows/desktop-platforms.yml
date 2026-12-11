@@ -22,6 +22,8 @@ jobs:
       - run: python -m unittest discover -s tests -p test_platform_studio.py -v
       - run: python -m unittest discover -s tests -p test_performance.py -v
       - run: python -m unittest discover -s tests -p test_integration.py -v
+      - run: python -m unittest discover -s tests -p test_core.py -v
+      - run: python -m unittest discover -s tests -p test_file_agent.py -v
       - run: python desktop_bootstrap.py device
   package:
     needs: checks

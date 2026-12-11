@@ -1,7 +1,7 @@
 import os, json, sqlite3, subprocess, shutil, time, webbrowser
 import platform, uuid
 from contextlib import contextmanager
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from urllib.parse import urlparse, quote_plus
 from local_runtime import local_chat, require_local_model, check_action
 from fast_commands import quick_plan
@@ -31,11 +31,19 @@ def notes():
 def scoped(path='.'):
     if not isinstance(path,str) or len(path)>1024:
         raise ValueError('Invalid file path')
-    relative=Path(path)
-    if relative.is_absolute() or relative.drive or any(x=='..' or x.startswith('.') for x in relative.parts):
+    # Use a canonical root on every OS, including macOS /var aliases and Windows junctions.
+    # Reject Windows device names, alternate data streams and traversal on all platforms.
+    if not path.strip() or "\0" in path or ":" in path or any(ord(c)<32 for c in path):
+        raise ValueError('Invalid file path')
+    win=PureWindowsPath(path)
+    relative=Path(path.replace("\\","/"))
+    if relative.is_absolute() or win.drive or win.root or any(
+        x=='..' or x.startswith('.') or x.endswith((' ','.')) or PureWindowsPath(x).is_reserved()
+        for x in relative.parts):
         raise ValueError('Use a visible relative path within the shared folder')
-    p=(ROOT/relative).resolve()
-    if not p.is_relative_to(ROOT) or any(x.startswith('.') for x in p.relative_to(ROOT).parts):
+    root=ROOT.resolve()
+    p=(root/relative).resolve()
+    if not p.is_relative_to(root) or any(x.startswith('.') for x in p.relative_to(root).parts):
         raise ValueError('Outside shared folder or hidden file')
     return p
 def plan(prompt, allow_web=False, history=None, *, stream=False, cancel=None):
@@ -93,17 +101,18 @@ def execute(a, allow_web=False):
         with os.fdopen(fd,"w",encoding="utf-8") as f: f.write(a["text"])
         return "Created "+name
     if k=='find_files':
+        root=ROOT.resolve()
         matches=[]
         examined=0
-        for folder,dirs,filenames in os.walk(ROOT,followlinks=False):
+        for folder,dirs,filenames in os.walk(root,followlinks=False):
             dirs[:]=[d for d in dirs if not d.startswith(".") and not (Path(folder)/d).is_symlink()]
             for filename in filenames:
                 examined+=1
                 if examined>10000: break
                 if a["query"].casefold() not in filename.casefold(): continue
-                try: p=scoped(str((Path(folder)/filename).relative_to(ROOT)))
+                try: p=scoped(str((Path(folder)/filename).relative_to(root)))
                 except (ValueError,OSError): continue
-                if p.is_file(): matches.append(str(p.relative_to(ROOT)))
+                if p.is_file(): matches.append(p.relative_to(root).as_posix())
                 if len(matches)>=50: break
             if examined>10000 or len(matches)>=50: break
         return "\n".join(matches) or "(no matching shared files found)"
@@ -111,10 +120,11 @@ def execute(a, allow_web=False):
         with db() as c: c.execute('INSERT INTO notes VALUES (?)',(a['text'][:4000],))
         return 'Saved note locally'
     if k=='list_files':
+        root=ROOT.resolve()
         entries=[]
         for x in scoped(a.get('path','.')).iterdir():
             try:
-                scoped(str(x.relative_to(ROOT)))
+                scoped(str(x.relative_to(root)))
                 entries.append(x.name)
             except (ValueError,OSError): continue
             if len(entries)>=200: break

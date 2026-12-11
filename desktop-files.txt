@@ -34,6 +34,7 @@ desktop-files.txt
 desktop_bootstrap.py
 desktop_session.py
 fast_commands.py
+file_agent.py
 hardware.py
 install-brad.sh
 install-chrome.sh
@@ -62,6 +63,7 @@ tests/test_chrome.py
 tests/test_companion.py
 tests/test_core.py
 tests/test_desktop_session.py
+tests/test_file_agent.py
 tests/test_integration.py
 tests/test_mobile_server.py
 tests/test_offline.py

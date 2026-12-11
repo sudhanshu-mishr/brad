@@ -15,7 +15,7 @@ TASK_SIGNAL=re.compile(r"\b(?:my (?:files?|documents?|notes?|folder|calendar|mes
 DEEP_SIGNAL=re.compile(r"\b(?:derive|prove|compare|step.by.step|in detail|deep analysis|trade.off|debug|architecture|rigorous|comprehensive)\b",re.I)
 
 def mode_for(prompt,mode):
-    if mode not in {"Auto","Fast chat","Deep chat","Agent"}:raise ValueError("Unknown mode")
+    if mode not in {"Auto","Fast chat","Deep chat","Agent","File agent"}:raise ValueError("Unknown mode")
     if mode!="Auto":return mode
     text=prompt.strip()
     if TASK_SIGNAL.search(text):return "Agent"
@@ -58,6 +58,9 @@ def request(prompt,allow_web,history,mode,on_delta,cancel,on_status=lambda x:Non
     from fast_commands import quick_plan
     if not isinstance(prompt,str) or not 0<len(prompt.strip())<=4000:raise ValueError("Invalid prompt")
     if cancel.is_set():raise rt.GenerationStopped("Stopped")
+    if mode=="File agent":
+        from file_agent import run
+        return run(prompt,cancel,on_status)
     if mode in {"Auto","Agent"}:
         t=time.perf_counter()
         instant=quick_plan(prompt)

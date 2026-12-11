@@ -9,7 +9,7 @@ class CompanionTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root=Path(self.tmp.name)
+        self.root=Path(self.tmp.name).resolve()
         self.patches=[patch.object(brad,"ROOT",self.root),patch.object(companion,"ROOT",self.root)]
         for p in self.patches:
             p.start()

@@ -74,6 +74,7 @@ def require_local_model(model):
     raise RuntimeError("Model " + name + " is not installed. Download explicitly during setup, never during runtime.")
 
 def local_chat(model, messages):
+    require_local_model(model)
     return local_request("POST", "/api/chat", {
         "model": model, "stream": False, "format": "json", "keep_alive": keep_alive(), "options": generation_options(1200), "messages": messages,
     }, timeout=180)

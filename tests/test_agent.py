@@ -6,10 +6,10 @@ from local_runtime import check_action
 from chrome_host import Companion
 class AgentTests(unittest.TestCase):
     def test_scoped_note_and_find(self):
-        with tempfile.TemporaryDirectory() as d,patch.object(brad,"ROOT",Path(d)):
+        with tempfile.TemporaryDirectory() as d,patch.object(brad,"ROOT",Path(d).resolve()):
             result=brad.execute({"kind":"create_note","text":"hello"})
             name=result.removeprefix("Created ")
-            self.assertEqual((Path(d)/name).read_text(),"hello")
+            self.assertEqual((Path(d).resolve()/name).read_text(),"hello")
             self.assertIn(name,brad.execute({"kind":"find_files","query":"note-"}))
     def test_unknown_still_blocked(self):
         with self.assertRaises(ValueError): check_action({"kind":"shell","command":"whoami"})

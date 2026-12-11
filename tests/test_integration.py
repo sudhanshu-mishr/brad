@@ -37,7 +37,7 @@ class IntegrationTests(unittest.TestCase):
         self.addCleanup(self.server.server_close);self.addCleanup(self.thread.join,3);self.addCleanup(self.server.shutdown)
         p=patch.object(rt,"BASE",f"http://127.0.0.1:{self.server.server_port}");p.start();self.addCleanup(p.stop)
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
-        self.root=Path(self.tmp.name);p=patch.object(brad,"ROOT",self.root);p.start();self.addCleanup(p.stop)
+        self.root=Path(self.tmp.name).resolve();p=patch.object(brad,"ROOT",self.root);p.start();self.addCleanup(p.stop)
         p=patch.object(brad,"MODEL","gemma3:4b");p.start();self.addCleanup(p.stop)
         p=patch.object(brad,"notes",return_value=[]);p.start();self.addCleanup(p.stop)
 

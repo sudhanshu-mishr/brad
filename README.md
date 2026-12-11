@@ -49,3 +49,6 @@ Android 0.6 also adds streaming chat, optional live sentence voice, GPU initiali
 
 ## 0.6.1 audit and regression gates
 See QA.md for the verified baseline, Android compile fix, cancellation and routing changes, real loopback/temporary-file integration, UI smoke test, and required physical-device/agent comparisons. Passing fixture tests does not establish real-model quality or production readiness.
+
+## 0.6.2 local file agent and responsiveness
+Desktop File agent mode requests explicit permission for a bounded read-only investigation of BRAD Share, observes search/read results, can adapt to a failed read, and returns a receipt of files actually read. Maximum five tool calls and bounded excerpts; no network, writes or app launches. It is not a general visual agent. Windows/macOS path canonicalization is corrected and portable path validation strengthened. Desktop streaming coalesces token updates; Stop controls are clearer. See QA.md for verification scope.
