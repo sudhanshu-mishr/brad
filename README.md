@@ -41,3 +41,6 @@ Android CI retries transient repository failures only, retains dependency caches
 
 ## BRAD 0.5 modular cross-platform preview
 See [PLATFORMS.md](PLATFORMS.md) for lightweight Windows/macOS/Linux source bootstrap, RAM-based local model recommendations, optional vision, FFmpeg video trimming, local image generation adapter and reviewed WhatsApp drafts. Cross-platform checks and bootstrap archive workflow are configured. Actual OS installers, device tests, independent mobile SARA, iOS and universal agent capabilities remain pending. Android and Chrome remain available from the unified release workflow.
+
+## Performance preview
+See PERFORMANCE.md for local streaming chat and sentence-buffered TTS, automatic/explicit routing, optional quantized fast models, warm/unload controls, resident accelerator diagnostics, local benchmark runner and bounded parallel reviewed reads. Agent actions still require validation and approval. Real-device speed remains to be measured.

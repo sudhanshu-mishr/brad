@@ -1,5 +1,6 @@
 """Local-only inference transport and explicit web-action policy."""
 import requests
+import os, json, time
 from urllib.parse import urlparse
 
 from pathlib import Path
@@ -45,7 +46,7 @@ def check_action(action, allow_web=False):
     return {"kind":kind,key:value}
 
 def local_request(method, path, payload=None, timeout=5):
-    if path not in ("/api/tags", "/api/chat"):
+    if path not in ("/api/tags", "/api/chat", "/api/ps", "/api/generate"):
         raise ValueError("Unsupported local endpoint")
     try:
         with requests.Session() as session:
@@ -74,5 +75,60 @@ def require_local_model(model):
 
 def local_chat(model, messages):
     return local_request("POST", "/api/chat", {
-        "model": model, "stream": False, "format": "json", "keep_alive": "5m", "options": {"num_ctx": 4096, "num_predict": 1200}, "messages": messages,
+        "model": model, "stream": False, "format": "json", "keep_alive": keep_alive(), "options": generation_options(1200), "messages": messages,
     }, timeout=180)
+
+def keep_alive():
+    return {"0":0,"2m":"2m","5m":"5m","10m":"10m","30m":"30m"}.get(os.environ.get("BRAD_KEEP_ALIVE","10m"),"10m")
+
+def generation_options(limit=512):
+    options={"num_ctx":4096,"num_predict":max(1,min(1200,int(limit)))}
+    if os.environ.get("BRAD_CPU_ONLY")=="1":options["num_gpu"]=0
+    return options
+
+class GenerationStopped(RuntimeError):
+    pass
+
+def local_stream(model,messages,*,structured=False,cancel=None,limit=512):
+    if cancel is not None and cancel.is_set():raise GenerationStopped("Stopped")
+    require_local_model(model)
+    body={"model":model,"messages":messages,"stream":True,"keep_alive":keep_alive(),"options":generation_options(limit)}
+    if structured:body["format"]="json"
+    done=False
+    start=time.monotonic();count=0
+    try:
+        with requests.Session() as session:
+            session.trust_env=False
+            with session.post(BASE+"/api/chat",json=body,stream=True,timeout=(3,180),allow_redirects=False) as response:
+                if response.status_code!=200:raise RuntimeError("Local generation HTTP "+str(response.status_code))
+                for line in response.iter_lines(chunk_size=128):
+                    if cancel is not None and cancel.is_set():raise GenerationStopped("Stopped")
+                    if time.monotonic()-start>300:raise RuntimeError("Local generation exceeded time limit")
+                    if not line:continue
+                    count+=len(line)
+                    if count>512*1024:raise RuntimeError("Local response exceeded size limit")
+                    item=json.loads(line)
+                    if not isinstance(item,dict) or item.get("error"):raise RuntimeError("Invalid local stream")
+                    yield item
+                    if item.get("done") is True:
+                        done=True;break
+    except requests.RequestException as exc:
+        if cancel is not None and cancel.is_set():raise GenerationStopped("Stopped") from exc
+        raise RuntimeError("Local stream unavailable; no cloud fallback") from exc
+    if cancel is not None and cancel.is_set():raise GenerationStopped("Stopped")
+    if not done:raise RuntimeError("Incomplete local response")
+
+def resident_models():
+    return [m for m in local_request("GET","/api/ps").get("models",[]) if isinstance(m,dict)]
+
+def unload_model(model):
+    require_local_model(model)
+    result=local_request("POST","/api/generate",{"model":model,"prompt":"","stream":False,"keep_alive":0},timeout=30)
+    if result.get("done") is not True:raise RuntimeError("Unload not acknowledged")
+    return result
+
+def warm_model(model):
+    require_local_model(model)
+    result=local_request("POST","/api/generate",{"model":model,"prompt":"","stream":False,"keep_alive":keep_alive(),"options":generation_options(1)},timeout=180)
+    if result.get("done") is not True:raise RuntimeError("Warmup not acknowledged")
+    return result

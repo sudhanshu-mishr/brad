@@ -14,6 +14,9 @@ import brad
 from desktop_session import DesktopSession
 from sara_voice import listen, require_setup
 from sara_worker import close_worker
+from performance import request, reviewed_batch, model_status, release_owned, benchmark
+from local_runtime import warm_model
+from voice_stream import VoiceStream
 
 BG="#080808"
 PANEL="#171717"
@@ -31,6 +34,10 @@ class Desktop:
         self.displayed=None
         self.last_prompt=None
         self.speech=None
+        self.voice_stream=None
+        self.cancel_event=None
+        self.live=False
+        self.route=tk.StringVar(value="Auto")
         self.web=tk.BooleanVar(value=False)
         self.voice=tk.BooleanVar(value=True)
         self.auto_routine=tk.BooleanVar(value=False)
@@ -100,6 +107,10 @@ class Desktop:
         style.map("Primary.TButton",background=[("active","#dddddd"),("disabled","#444444")],foreground=[("disabled","#aaaaaa")])
         self.send_button=ttk.Button(entry_frame,text="Send",style="Primary.TButton",command=self.send)
         self.send_button.pack(side="left",padx=4)
+        self.stop_button=ttk.Button(entry_frame,text="Stop",command=self.stop_generation)
+        self.stop_button.pack(side="left",padx=4)
+        self.route_box=ttk.Combobox(entry_frame,textvariable=self.route,values=("Auto","Fast chat","Deep chat","Agent"),state="readonly",width=11)
+        self.route_box.pack(side="left",padx=4)
         self.progress=ttk.Progressbar(root,mode="indeterminate")
         self.progress.pack(fill="x",padx=24,pady=(0,6))
         tk.Label(root,textvariable=self.state,bg=BG,fg=MUTED,anchor="w",wraplength=860,justify="left").pack(fill="x",padx=24,pady=(0,16))
@@ -120,6 +131,7 @@ class Desktop:
         waiting=bool(self.session.pending)
         for button in (self.send_button,self.mic_button,self.clear_button,self.check,self.web_button,self.tools_button):
             button.configure(state="disabled" if self.busy or waiting else "normal")
+        self.route_box.configure(state="disabled" if self.busy or waiting else "readonly")
         self.batch_button.configure(state="normal" if waiting and not self.busy and self.routine_only() else "disabled")
         for button in (self.approve_button,self.reject_button):
             button.configure(state="normal" if waiting and not self.busy else "disabled")
@@ -141,8 +153,18 @@ class Desktop:
             while True:
                 kind,ok,value=self.events.get_nowait()
                 if kind=="progress":
-                    self.state.set(value)
+                    if self.cancel_event is None or not self.cancel_event.is_set():self.state.set(value)
                     continue
+                if kind=="delta":
+                    if self.cancel_event is not None and not self.cancel_event.is_set():
+                        self.delta(value)
+                    continue
+                cancelled=kind=="plan" and self.cancel_event is not None and self.cancel_event.is_set()
+                if kind=="plan":self.cancel_event=None
+                if cancelled:ok=False;value="Generation stopped. No actions executed."
+                if kind=="plan" and not ok:
+                    self.end_live()
+                    self.stop_speech()
                 self.busy=False
                 self.progress.stop()
                 self.progress.configure(value=0)
@@ -166,11 +188,18 @@ class Desktop:
                 elif kind=="plan":
                     prompt,plan=value
                     self.last_prompt=None
-                    self.append("BRAD",plan["reply"] or "(No text reply)")
+                    streamed=self.live
+                    if streamed:
+                        self.end_live()
+                        if self.voice_stream is not None:self.voice_stream.finish()
+                    else:self.append("BRAD",plan["reply"] or "(No text reply)")
                     self.entry.focus_set()
                     for reason in self.session.accept(prompt,plan):
                         self.append("SYSTEM","Blocked action: "+reason)
-                    if self.voice.get(): self.say(plan["reply"])
+                    if self.voice.get() and not streamed:self.say(plan["reply"])
+                    stats=plan.get("metrics",{})
+                    if stats:
+                        self.state.set(f'{stats.get("model")} · {stats.get("wall_ms",0):.1f} ms total · {stats.get("tokens_per_second","—")} tok/s')
                 elif kind=="action":
                     self.append("SYSTEM",value)
                 elif kind=="studio":
@@ -211,7 +240,30 @@ class Desktop:
         self.append("YOU",prompt)
         context=self.session.context()
         web=self.session.allow_web
-        self.run("plan",lambda:(prompt,brad.plan(prompt,web,history=context)),"Thinking locally…")
+        self.cancel_event=threading.Event()
+        cancel=self.cancel_event
+        route=self.route.get()
+        self.run("plan",lambda:(prompt,request(prompt,web,context,route,lambda chunk:self.events.put(("delta",True,chunk)),cancel,lambda msg:self.events.put(("progress",True,msg)))),"Thinking locally…")
+
+    def delta(self,text):
+        self.chat.configure(state="normal")
+        if not self.live:
+            self.chat.insert("end","BRAD\n","BRAD")
+            self.live=True
+            if self.voice.get():self.voice_stream=VoiceStream()
+        self.chat.insert("end",text)
+        self.chat.see("end");self.chat.configure(state="disabled")
+        if self.voice.get() and self.voice_stream is not None:self.voice_stream.feed(text)
+
+    def end_live(self):
+        if self.live:
+            self.chat.configure(state="normal");self.chat.insert("end","\n\n");self.chat.configure(state="disabled")
+        self.live=False
+
+    def stop_generation(self):
+        if self.cancel_event is not None:
+            self.cancel_event.set();self.state.set("Stopping local generation…")
+        self.stop_speech()
 
     def record(self):
         if self.busy or self.session.pending: return
@@ -224,10 +276,19 @@ class Desktop:
         if self.busy or self.session.pending:return
         menu=tk.Menu(self.root,tearoff=False)
         for label,fn in [("Model and device status",lambda:self.run("studio",available_modules,"Checking local modules…")),
+                         ("Resident models / accelerator memory",lambda:self.run("studio",model_status,"Checking resident models…")),
+                         ("Warm local model",lambda:self.run("studio",lambda:(warm_model(brad.MODEL),"Model warmup acknowledged")[1],"Loading local model…")),
+                         ("Release AI memory",self.release_memory),
+                         ("Benchmark local inference",lambda:self.run("studio",lambda:json.dumps(benchmark(brad.MODEL),indent=2),"Measuring two local responses…")),
                          ("Analyze an image",self.vision),("Trim a video",self.trim),("Generate image (optional)",self.generate_image),
                          ("WhatsApp draft",self.whatsapp),("Chrome setup",self.chrome_setup),("Mobile pairing",self.mobile_setup)]:
             menu.add_command(label=label,command=fn)
         menu.tk_popup(self.tools_button.winfo_rootx(),self.tools_button.winfo_rooty()+self.tools_button.winfo_height())
+
+    def release_memory(self):
+        if self.busy or not messagebox.askyesno("Release local AI memory","Unload BRAD models from the local engine and stop the idle SARA worker? Model files stay installed."):return
+        self.stop_speech()
+        self.run("studio",lambda:(close_worker(),release_owned(brad.MODEL))[1],"Releasing model memory…")
 
     def vision(self):
         if self.busy:return
@@ -319,14 +380,7 @@ class Desktop:
             return
         approved=[self.session.approve(a) for a in actions]
         self.displayed=None
-        def work():
-            out=[]
-            for a in approved:
-                try: out.append(brad.execute(a,False))
-                except Exception as exc:
-                    out.append("Stopped: "+str(exc));break
-            return "\n".join(out)
-        self.run("action",work,"Running routine tasks…")
+        self.run("action",lambda:reviewed_batch(approved,brad.execute,False),"Running reviewed routine…")
 
     def approve(self):
         if self.busy or not self.displayed: return
@@ -359,6 +413,8 @@ class Desktop:
             except OSError: self.append("SYSTEM","Speech output unavailable.")
 
     def stop_speech(self):
+        if self.voice_stream is not None:
+            self.voice_stream.stop();self.voice_stream=None
         if self.speech is not None:
             if self.speech.poll() is None: self.speech.terminate()
             self.speech=None
@@ -378,6 +434,7 @@ class Desktop:
     def close(self):
         if self.busy and not messagebox.askyesno("Quit BRAD?","A local task is in progress. Close anyway?"): return
         self.closing=True
+        if self.cancel_event is not None:self.cancel_event.set()
         self.stop_speech()
         close_worker()
         self.root.destroy()

@@ -28,7 +28,7 @@ if [[ -f .installed && -f local-port.txt ]]; then
 fi
 if ! check_local; then
   if command -v ollama >/dev/null; then
-    OLLAMA_HOST="$local_host" OLLAMA_NO_CLOUD=1 ollama serve >"$log_dir/ollama.log" 2>&1 &
+    OLLAMA_HOST="$local_host" OLLAMA_NO_CLOUD=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_KEEP_ALIVE=10m ollama serve >"$log_dir/ollama.log" 2>&1 &
     own_pid=$!
     for _ in {1..15}; do
       if ! kill -0 "$own_pid" 2>/dev/null; then break; fi

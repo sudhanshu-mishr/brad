@@ -2,6 +2,7 @@
 import argparse,contextlib,json,os,platform,shutil,socket,subprocess,sys,time,urllib.request
 from pathlib import Path
 from hardware import PROFILES,VISION_MODEL,device_info
+FAST_VARIANTS={"int4":"qwen2.5:1.5b-instruct-q4_K_M","int8":"qwen2.5:1.5b-instruct-q8_0"}
 
 ROOT=Path(__file__).resolve().parent
 CONFIG=ROOT/"brad-profile.json"
@@ -44,7 +45,7 @@ def engine():
         with socket.socket() as s:
             try:s.bind(("127.0.0.1",PORT))
             except OSError as exc:raise RuntimeError("BRAD's dedicated port is busy; close the other instance.") from exc
-        env=dict(os.environ,OLLAMA_HOST=f"127.0.0.1:{PORT}",OLLAMA_MODELS=str(data/"models"),OLLAMA_NO_CLOUD="1")
+        env=dict(os.environ,OLLAMA_HOST=f"127.0.0.1:{PORT}",OLLAMA_MODELS=str(data/"models"),OLLAMA_NO_CLOUD="1",OLLAMA_MAX_LOADED_MODELS="1",OLLAMA_NUM_PARALLEL="1",OLLAMA_KEEP_ALIVE="10m")
         ollama=check_program("ollama")
         with (data/"engine.log").open("ab") as log:
             p=subprocess.Popen([ollama,"serve"],env=env,stdout=log,stderr=log,cwd=ROOT)
@@ -66,13 +67,14 @@ def engine():
                     except subprocess.TimeoutExpired:p.kill();p.wait()
     finally:lock.close()
 
-def setup(profile,voice,vision):
+def setup(profile,voice,vision,fast_quant=None,cpu_only=False):
     info=device_info()
     profile=profile or info["recommended"]
     spec=PROFILES[profile]
     print(json.dumps(info,indent=2))
     print("Selected:",spec["model"],"approximate download:",spec["download_mb"],"MB")
-    print("Voice:",voice,"Vision:",vision,". Setup downloads dependencies and models once.")
+    fast_model=FAST_VARIANTS.get(fast_quant)
+    print("Voice:",voice,"Vision:",vision,"Fast model:",fast_model or "existing model only","CPU only:",cpu_only,". Setup downloads dependencies and models once.")
     if input("Continue? [y/N] ").strip().lower()!="y":return
     check_program("ollama")
     import tkinter
@@ -89,14 +91,15 @@ def setup(profile,voice,vision):
         call([py,"sara/install_model.py"])
     (ROOT/"local-port.txt").write_text(str(PORT)+"\n")
     with engine() as (env,ollama):
-        for model in sorted({spec["model"]}|({VISION_MODEL} if vision else set())):
+        for model in sorted({spec["model"]}|({VISION_MODEL} if vision else set())|({fast_model} if fast_model else set())):
             result=subprocess.run([ollama,"show",model],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             if result.returncode:call([ollama,"pull",model],env)
         env["BRAD_MODEL"]=spec["model"]
+        env["BRAD_CPU_ONLY"]="1" if cpu_only else "0"
         call([py,"offline_doctor.py","--text-only","--smoke"],env)
         if voice:call([py,"-c","from sara_voice import require_setup;require_setup()"],env)
     tmp=CONFIG.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"profile":profile,"model":spec["model"],"voice":voice,"vision":vision}))
+    tmp.write_text(json.dumps({"profile":profile,"model":spec["model"],"voice":voice,"vision":vision,"fast_model":fast_model,"cpu_only":cpu_only}))
     tmp.replace(CONFIG)
     print("Setup complete. Run the same launcher again to open BRAD offline.")
 
@@ -106,6 +109,8 @@ def run():
     if profile["model"] not in {p["model"] for p in PROFILES.values()}:raise ValueError("Invalid installed profile")
     with engine() as (env,ollama):
         env["BRAD_MODEL"]=profile["model"]
+        env["BRAD_FAST_MODEL"]=profile.get("fast_model") or ""
+        env["BRAD_CPU_ONLY"]="1" if profile.get("cpu_only") else "0"
         call([env_python(),"brad_desktop.py"],env)
 
 def main():
@@ -114,11 +119,13 @@ def main():
     p.add_argument("--profile",choices=PROFILES)
     p.add_argument("--voice",action="store_true")
     p.add_argument("--vision",action="store_true")
+    p.add_argument("--fast-quant",choices=FAST_VARIANTS,help="Explicit optional INT4/INT8 fast model download")
+    p.add_argument("--cpu-only",action="store_true")
     a=p.parse_args()
     try:
         if a.command=="device":print(json.dumps(device_info(),indent=2))
         elif a.command=="setup" or a.command=="auto" and not CONFIG.exists():
-            setup(a.profile,a.voice,a.vision)
+            setup(a.profile,a.voice,a.vision,a.fast_quant,a.cpu_only)
             if a.command=="auto" and CONFIG.exists():run()
         else:run()
     except (OSError,RuntimeError,ValueError,subprocess.SubprocessError) as exc:

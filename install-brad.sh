@@ -65,7 +65,7 @@ else
   cd "$dest"
   printf '11435\n' >local-port.txt
   python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",11435)); s.close()' || { echo "Port 11435 is occupied. Close the other service and retry."; exit 1; }
-  OLLAMA_HOST=127.0.0.1:11435 OLLAMA_MODELS="$root/models" OLLAMA_NO_CLOUD=1 ollama serve >"$root/setup-ollama.log" 2>&1 &
+  OLLAMA_HOST=127.0.0.1:11435 OLLAMA_MODELS="$root/models" OLLAMA_NO_CLOUD=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_KEEP_ALIVE=10m ollama serve >"$root/setup-ollama.log" 2>&1 &
   pid=$!
   trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
   ok=0

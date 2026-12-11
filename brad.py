@@ -38,7 +38,7 @@ def scoped(path='.'):
     if not p.is_relative_to(ROOT) or any(x.startswith('.') for x in p.relative_to(ROOT).parts):
         raise ValueError('Outside shared folder or hidden file')
     return p
-def plan(prompt, allow_web=False, history=None):
+def plan(prompt, allow_web=False, history=None, *, stream=False, cancel=None):
     if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>4000:
         raise ValueError('Enter a request of 1–4000 characters')
     immediate=quick_plan(prompt)
@@ -46,8 +46,15 @@ def plan(prompt, allow_web=False, history=None):
     require_local_model(MODEL)
     policy = ("Web actions are enabled by the operator but may fail without internet. Never claim a web action succeeded before it runs."
               if allow_web else "Local-only mode: search, external URLs and other AI websites are unavailable. Explain this instead of proposing a web action. Local knowledge is still available; say when you do not know.")
-    p=json.loads(local_chat(MODEL, [{'role':'system','content':SYSTEM + '\n' + policy},{'role':'user','content':json.dumps({'request':prompt,'memory_data':[n[:500] for n in notes()[:6]],'recent_conversation_data':[{'role':h.get('role'),'text':str(h.get('text',''))[:700]} for h in (history or [])[-6:]]})}])['message']['content'])
+    messages=[{'role':'system','content':SYSTEM + '\n' + policy},{'role':'user','content':json.dumps({'request':prompt,'memory_data':[n[:500] for n in notes()[:6]],'recent_conversation_data':[{'role':h.get('role'),'text':str(h.get('text',''))[:700]} for h in (history or [])[-6:]]})}]
+    stats=None
+    if stream:
+        from performance import collect
+        raw,stats=collect(MODEL,messages,structured=True,cancel=cancel,limit=1200)
+    else:raw=local_chat(MODEL,messages)['message']['content']
+    p=json.loads(raw)
     if not isinstance(p,dict) or not isinstance(p.get('reply'),str) or len(p['reply'])>12000 or not isinstance(p.get('actions'),list) or len(p['actions'])>8: raise ValueError('Invalid model output')
+    if stats is not None:p['metrics']=stats
     return p
 APPS={'calculator':['gnome-calculator'],'terminal':['x-terminal-emulator'],'files':['xdg-open',str(ROOT)],'editor':['gedit'],'browser':['xdg-open','about:blank']}
 def execute(a, allow_web=False):

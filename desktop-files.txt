@@ -6,6 +6,7 @@ INSTALL.md
 LOCAL_FIRST.md
 MOBILE.md
 OFFLINE.md
+PERFORMANCE.md
 PLATFORMS.md
 PLAY_RELEASE.md
 PRIVACY_DRAFT.md
@@ -14,6 +15,7 @@ RELEASE_CHECKLIST.md
 SARA.md
 SETUP.md
 VERSION
+benchmark_brad.py
 brad.py
 brad_desktop.py
 chrome-extension/agent-ui.js
@@ -39,6 +41,7 @@ local_runtime.py
 local_studio.py
 mobile_server.py
 offline_doctor.py
+performance.py
 platform_runtime.py
 requirements.txt
 sara/audio.mjs
@@ -59,5 +62,7 @@ tests/test_core.py
 tests/test_desktop_session.py
 tests/test_mobile_server.py
 tests/test_offline.py
+tests/test_performance.py
 tests/test_platform_studio.py
 tests/test_sara_voice.py
+voice_stream.py
