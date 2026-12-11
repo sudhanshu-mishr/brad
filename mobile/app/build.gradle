@@ -2,16 +2,39 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
 }
+// Never commit an upload key or its passwords. CI builds unsigned release bundles.
+def signEnv = ['BRAD_KEYSTORE','BRAD_STORE_PASSWORD','BRAD_KEY_ALIAS','BRAD_KEY_PASSWORD']
+def signingEnabled = signEnv.every { System.getenv(it) }
+if (!signingEnabled && signEnv.any { System.getenv(it) }) {
+    throw new GradleException('Set all four BRAD signing environment variables or none.')
+}
 android {
     namespace 'ai.brad.mobile'
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
         applicationId 'ai.brad.mobile'
         minSdk 31
-        targetSdk 35
-        versionCode 3
-        versionName '0.3.0'
+        targetSdk 36
+        versionCode 4
+        versionName '0.4.0'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    signingConfigs {
+        if (signingEnabled) {
+            production {
+                storeFile file(System.getenv('BRAD_KEYSTORE'))
+                storePassword System.getenv('BRAD_STORE_PASSWORD')
+                keyAlias System.getenv('BRAD_KEY_ALIAS')
+                keyPassword System.getenv('BRAD_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingEnabled) signingConfig signingConfigs.production
+            // Keep native inference reflection/JNI unchanged until tested with shrinking.
+            minifyEnabled false
+        }
     }
     buildFeatures { buildConfig true }
     flavorDimensions 'connectivity'

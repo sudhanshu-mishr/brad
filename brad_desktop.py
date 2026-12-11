@@ -12,11 +12,11 @@ from desktop_session import DesktopSession
 from sara_voice import listen, require_setup
 from sara_worker import close_worker
 
-BG="#0b1018"
-PANEL="#151e2b"
-TEXT="#e3edf6"
-MUTED="#9cb1c4"
-ACCENT="#86ebd2"
+BG="#080808"
+PANEL="#171717"
+TEXT="#eeeeee"
+MUTED="#a0a0a0"
+ACCENT="#f5f5f5"
 
 class Desktop:
     def __init__(self,root):
@@ -35,23 +35,23 @@ class Desktop:
         self.mode=tk.StringVar(value="LOCAL ONLY")
         root.title("BRAD — Personal intelligence")
         root.geometry("1000x720")
-        root.minsize(700,520)
+        root.minsize(820,520)
         root.configure(bg=BG)
         root.protocol("WM_DELETE_WINDOW",self.close)
         style=ttk.Style(root)
         style.theme_use("clam")
         style.configure("TButton",background=PANEL,foreground=TEXT,padding=(11,9),font=("DejaVu Sans",10))
-        style.map("TButton",background=[("active","#254257")],foreground=[("disabled","#647689")])
+        style.map("TButton",background=[("active","#303030")],foreground=[("disabled","#777777")])
         style.configure("TCheckbutton",background=BG,foreground=TEXT,padding=6)
         style.map("TCheckbutton",background=[("active",BG)])
         header=tk.Frame(root,bg=BG)
         header.pack(fill="x",padx=24,pady=(20,12))
         self.signal=tk.Canvas(header,width=42,height=42,bg=BG,highlightthickness=0)
         self.signal.pack(side="left",padx=(0,10))
-        self.signal.create_oval(3,3,39,39,outline="#31564f",width=1)
-        self.signal.create_oval(9,9,33,33,fill="#183833",outline=ACCENT,width=1)
+        self.signal.create_oval(3,3,39,39,outline="#444444",width=1)
+        self.signal.create_oval(9,9,33,33,fill="#202020",outline=ACCENT,width=1)
         self.signal.create_line(12,21,17,21,19,15,23,28,26,18,30,21,fill=ACCENT,width=2)
-        tk.Label(header,text="B R A D",font=("DejaVu Sans",25,"bold"),fg=ACCENT,bg=BG).pack(side="left")
+        tk.Label(header,text="BRAD",font=("DejaVu Sans",25,"bold"),fg=ACCENT,bg=BG).pack(side="left")
         tk.Label(header,textvariable=self.mode,font=("DejaVu Sans",10,"bold"),fg=ACCENT,bg=BG).pack(side="right")
         tk.Label(root,text="PERSONAL INTELLIGENCE   /   SARA HINGLISH   /   ON-DEVICE",fg=MUTED,bg=BG,font=("DejaVu Sans",10)).pack(anchor="w",padx=26)
         bar=tk.Frame(root,bg=BG)
@@ -93,7 +93,9 @@ class Desktop:
         self.entry.bind("<Return>",self.enter_key)
         self.mic_button=ttk.Button(entry_frame,text="Mic / SARA",command=self.record)
         self.mic_button.pack(side="left",padx=(8,4))
-        self.send_button=ttk.Button(entry_frame,text="Send",command=self.send)
+        style.configure("Primary.TButton",background=ACCENT,foreground=BG,padding=(14,9))
+        style.map("Primary.TButton",background=[("active","#dddddd"),("disabled","#444444")],foreground=[("disabled","#aaaaaa")])
+        self.send_button=ttk.Button(entry_frame,text="Send",style="Primary.TButton",command=self.send)
         self.send_button.pack(side="left",padx=4)
         self.progress=ttk.Progressbar(root,mode="indeterminate")
         self.progress.pack(fill="x",padx=24,pady=(0,6))

@@ -12,3 +12,8 @@ mobile/**/build/
 mobile/local.properties
 *.jks
 *.keystore
+
+release-output/
+local-port.txt
+local-port.pending
+.installed

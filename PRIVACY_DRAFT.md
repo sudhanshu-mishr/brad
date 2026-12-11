@@ -1,0 +1,11 @@
+# BRAD privacy policy — release draft, not final public policy
+
+BRAD is a local-first assistant. It does not require a BRAD account or a cloud inference API. The app uses user-entered prompts, selected files, explicitly recorded microphone audio, and locally stored notes to provide requested features. Android chat context is held in memory; notes and locally flagged replies are stored in app-private preferences until cleared; imported models remain in app-private storage until removed through app data settings or uninstall. Android backup is disabled. Device pairing codes are in memory only.
+
+LAN edition: explicit setup requests model weights from Hugging Face (the host can see ordinary network metadata); optional private-LAN chat, SARA audio and file requests go to the user-selected paired PC. No cloud inference fallback. Google search opens an external browser after explicit review. A chosen document provider, system keyboard, on-device speech recognizer, TTS engine and other apps have separate policies and may independently communicate. The Offline edition removes INTERNET permission, including transitive declarations, but does not control unrelated system services. No analytics SDK is intentionally included. Verify the actual release dependencies and network behavior before completing Data safety.
+
+Desktop notes use a local SQLite database; SARA temporary audio is removed after transcription; Chrome history is in memory. Each interface can process user-selected data. The desktop shared folder is opt-in by folder configuration, LAN pairing is temporary, and messages or calls are not automatically submitted.
+
+Android Tools includes Privacy & local data and Flag last AI reply. Flags are stored locally, not delivered to the developer. Clear notes/flags using Tools; clear app storage/uninstall to remove remaining private files. External document copies remain at the user's chosen location.
+
+Before publication replace this draft with an accurate public privacy webpage naming the developer, a real contact method, retention/deletion terms and any final report-delivery service. Complete Play Console's Data safety based on the actual release, not assumptions. A local flag alone is not the required in-app report delivery to developers.

@@ -21,9 +21,9 @@ jobs:
           gradle-version: '8.13'
       - uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
       - run: sdkmanager --version
-      - run: gradle --no-daemon -p mobile assembleOfflineDebug assembleLanDebug
+      - run: gradle --no-daemon -p mobile assembleOfflineDebug assembleLanDebug bundleLanRelease
       - name: Verify offline APK cannot use network sockets
         run: |
           APK=$(find mobile/app/build/outputs/apk/offline/debug -name '*.apk' -print -quit)
@@ -31,8 +31,26 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" > /tmp/brad-permissions.txt
           cat /tmp/brad-permissions.txt
           if grep -F 'android.permission.INTERNET' /tmp/brad-permissions.txt; then exit 1; fi
+      - name: Verify native library and APK alignment
+        run: |
+          python3 release/verify_android.py mobile/app/build/outputs/apk/*/debug/*.apk mobile/app/build/outputs/bundle/lanRelease/*.aab
+          for apk in mobile/app/build/outputs/apk/*/debug/*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk"
+          done
+      - name: Validate installer syntax
+        run: bash -n install-brad.sh release/build-play.sh
+      - name: Assemble unified candidate
+        run: python3 release/package.py
       - uses: actions/upload-artifact@v4
         with:
+          name: BRAD-unified-release-candidate
+          path: release-output/BRAD-*-release-candidate.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
           name: brad-mobile-debug
-          path: mobile/app/build/outputs/apk/*/debug/*.apk
+          path: |
+            mobile/app/build/outputs/apk/*/debug/*.apk
+            mobile/app/build/outputs/bundle/lanRelease/*.aab
           if-no-files-found: error

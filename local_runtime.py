@@ -2,7 +2,14 @@
 import requests
 from urllib.parse import urlparse
 
-BASE = "http://127.0.0.1:11434"
+from pathlib import Path
+
+# Installed BRAD uses its own loopback port; source checkout retains the legacy default.
+_port_file = Path(__file__).with_name("local-port.txt")
+_port = _port_file.read_text().strip() if _port_file.is_file() else "11434"
+if not _port.isascii() or not _port.isdecimal() or not 1024 <= int(_port) <= 65535:
+    raise ValueError("Invalid local BRAD port")
+BASE = "http://127.0.0.1:" + str(int(_port))
 WEB_ACTIONS = frozenset({"open_url", "search", "ai_prompt"})
 LOCAL_ACTIONS = frozenset({"open_app", "type_text", "remember", "list_files", "read_file", "open_file","system_status","create_note","find_files"})
 

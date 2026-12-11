@@ -32,3 +32,6 @@ See [MOBILE.md](MOBILE.md) for Android 12+ setup, debug APK build, pinned TLS LA
 
 ## Local-first release 0.3
 Native Android now has a separate network-permission-free Offline APK and optional LAN APK. Import compatible LiteRT-LM weights to run AI on the phone CPU without a PC. Chrome can use the installed on-device Prompt API model on supported browsers, after explicit setup. Core desktop operation stays local via SARA/Ollama. New shared dark interface details, activity states and faster input. See MOBILE.md, CHROME.md and LOCAL_FIRST.md for setup and honest offline boundaries.
+
+## Unified BRAD release candidate 0.4.0
+See [INSTALL.md](INSTALL.md) for the user-local Linux installer, Android setup and Chrome installation. Android targets API 36 and has a resumable model setup, compact monochrome chat, grouped tools and local flag/privacy controls. The Android workflow builds both debug APKs and an unsigned release AAB, checks 16 KiB alignment and creates a unified archive if gates pass. See [PLAY_RELEASE.md](PLAY_RELEASE.md) for signing, real-device validation and remaining Play policy requirements. No final Play Store readiness or production guarantee.
