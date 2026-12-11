@@ -26,7 +26,12 @@ final class PhoneActions {
             case "settings":allowed=java.util.Set.of("kind");break;
             default:throw new IllegalArgumentException("Unsupported task");
         }
-        if(!obj.keySet().equals(allowed))throw new IllegalArgumentException("Invalid action arguments");
+        // Android's org.json.JSONObject exposes length()/has(), not keySet().
+        // Require every expected key and reject extra keys without weakening validation.
+        if(obj.length()!=allowed.size())throw new IllegalArgumentException("Invalid action arguments");
+        for(String key:allowed){
+            if(!obj.has(key))throw new IllegalArgumentException("Missing action argument: "+key);
+        }
         switch(kind){
             case "timer":{
                 int sec=obj.getInt("seconds");if(sec<1||sec>86400)throw new IllegalArgumentException("Timer must be 1–86400 seconds");
