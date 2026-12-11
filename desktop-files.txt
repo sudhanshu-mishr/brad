@@ -16,6 +16,7 @@ RELEASE_CHECKLIST.md
 SARA.md
 SETUP.md
 VERSION
+VOICE.md
 benchmark_brad.py
 brad.py
 brad_desktop.py
@@ -42,6 +43,7 @@ install_chrome.py
 local_runtime.py
 local_studio.py
 mobile_server.py
+neural_voice.py
 offline_doctor.py
 performance.py
 platform_runtime.py
@@ -56,10 +58,12 @@ sara/transcribe.mjs
 sara_voice.py
 sara_worker.py
 setup-brad.sh
+simple_editor.py
 start-brad.sh
 start-mobile.sh
 tests/test_agent.py
 tests/test_chrome.py
+tests/test_commands_v2.py
 tests/test_companion.py
 tests/test_core.py
 tests/test_desktop_session.py

@@ -52,3 +52,6 @@ See QA.md for the verified baseline, Android compile fix, cancellation and routi
 
 ## 0.6.2 local file agent and responsiveness
 Desktop File agent mode requests explicit permission for a bounded read-only investigation of BRAD Share, observes search/read results, can adapt to a failed read, and returns a receipt of files actually read. Maximum five tool calls and bounded excerpts; no network, writes or app launches. It is not a general visual agent. Windows/macOS path canonicalization is corrected and portable path validation strengthened. Desktop streaming coalesces token updates; Stop controls are clearer. See QA.md for verification scope.
+
+### Desktop command hotfix
+Explicit English/Hinglish app commands bypass LLM; named browser/site launches, Linux editor detection and fallback editor are supported. Simple commands run automatically; explicit web permission applies. Invalid plans fail atomically. SARA mic auto-submits after silence. Legacy speech is disabled; optional neural voice, see VOICE.md. Launcher acknowledgment is not window/page verification.

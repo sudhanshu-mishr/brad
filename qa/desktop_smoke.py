@@ -18,7 +18,7 @@ def main():
     root=tk.Tk()
     try:
         with patch("brad_desktop.Desktop.diagnose"),patch("brad_desktop.brad.execute") as execute:
-            ui=brad_desktop.Desktop(root);ui.voice.set(False)
+            ui=brad_desktop.Desktop(root);ui.voice.set(False);ui.auto_routine.set(False)
             ui.entry.insert("1.0","calculator kholo")
             ui.send();wait(root,lambda:not ui.busy)
             assert ui.session.next_action()=={"kind":"open_app","name":"calculator"}

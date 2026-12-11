@@ -11,17 +11,18 @@ _port = _port_file.read_text().strip() if _port_file.is_file() else "11434"
 if not _port.isascii() or not _port.isdecimal() or not 1024 <= int(_port) <= 65535:
     raise ValueError("Invalid local BRAD port")
 BASE = "http://127.0.0.1:" + str(int(_port))
-WEB_ACTIONS = frozenset({"open_url", "search", "ai_prompt"})
-LOCAL_ACTIONS = frozenset({"open_app", "type_text", "remember", "list_files", "read_file", "open_file","system_status","create_note","find_files"})
+WEB_ACTIONS = frozenset({"open_url", "search", "ai_prompt", "open_browser_url"})
+LOCAL_ACTIONS = frozenset({"open_app", "type_text", "remember", "list_files", "read_file", "open_file","system_status","create_note","find_files","editor_text"})
 
 FIELDS = {
-    "open_url": ("url", 2048), "search": ("query", 1000),
+    "editor_text": ("text", 4000), "open_url": ("url", 2048), "search": ("query", 1000),
     "ai_prompt": ("text", 4000), "open_app": ("name", 64),
     "type_text": ("text", 4000), "remember": ("text", 4000),
     "list_files": ("path", 1024), "read_file": ("path", 1024),
     "open_file": ("path", 1024), "system_status": ("detail", 64), "create_note": ("text", 4000), "find_files": ("query", 200),
 }
-APP_NAMES = {"calculator", "terminal", "files", "editor", "browser"}
+APP_NAMES = {"calculator", "terminal", "files", "editor", "browser", "brave", "chrome", "firefox", "edge", "vivaldi", "opera"}
+BROWSER_NAMES = APP_NAMES - {"calculator", "terminal", "files", "editor"}
 
 def check_action(action, allow_web=False):
     if not isinstance(action, dict) or not isinstance(action.get("kind"), str):
@@ -31,6 +32,10 @@ def check_action(action, allow_web=False):
         raise PermissionError("External sites require explicit /web-on permission.")
     if kind not in LOCAL_ACTIONS and kind not in WEB_ACTIONS:
         raise ValueError("Unknown action")
+    if kind=="open_browser_url":
+        if set(action)!={"kind","browser","url"} or not isinstance(action["browser"],str) or action["browser"] not in BROWSER_NAMES:
+            raise ValueError("Invalid browser target")
+        return {"kind":kind,"browser":action["browser"],"url":check_action({"kind":"open_url","url":action["url"]},True)["url"]}
     key, limit = FIELDS[kind]
     if set(action) - {"kind", key}:
         raise ValueError("Unexpected action fields")
@@ -43,7 +48,7 @@ def check_action(action, allow_web=False):
         parsed=urlparse(value)
         if parsed.scheme not in {"https","http"} or not parsed.hostname or parsed.username or parsed.password or any(ord(c)<33 for c in value):
             raise ValueError("Only ordinary HTTP(S) URLs without credentials are allowed")
-    return {"kind":kind,key:value}
+    return {"kind":kind,key:value.lower() if kind=="open_app" else value}
 
 def local_request(method, path, payload=None, timeout=5):
     if path not in ("/api/tags", "/api/chat", "/api/ps", "/api/generate"):

@@ -15,8 +15,6 @@ def main():
     if not args.text_only:
         checks.append(("SARA local assets", require_setup))
         def voice_output():
-            if not shutil.which("espeak-ng"):
-                raise RuntimeError("Install espeak-ng during setup")
             import sounddevice
         checks.append(("Audio dependencies", voice_output))
     if args.smoke:

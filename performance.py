@@ -18,7 +18,8 @@ def mode_for(prompt,mode):
     if mode not in {"Auto","Fast chat","Deep chat","Agent","File agent"}:raise ValueError("Unknown mode")
     if mode!="Auto":return mode
     text=prompt.strip()
-    if TASK_SIGNAL.search(text):return "Agent"
+    from fast_commands import looks_like_task
+    if TASK_SIGNAL.search(text) or looks_like_task(text):return "Agent"
     if CHAT_PREFIX.search(text):
         return "Deep chat" if len(text)>400 or DEEP_SIGNAL.search(text) else "Fast chat"
     return "Agent"

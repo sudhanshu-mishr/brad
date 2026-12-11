@@ -14,15 +14,19 @@ class DesktopSession:
     def accept(self, prompt, plan):
         if self.pending:
             raise RuntimeError("Resolve the previous action queue first")
-        self.history.extend([{"role":"user","text":prompt[:4000]},
-                             {"role":"assistant","text":plan["reply"][:4000]}])
-        rejected=[]
+        rejected=[];validated=[]
         for action in plan["actions"]:
-            try:
-                self.pending.append(check_action(action,self.allow_web))
-            except (ValueError,PermissionError) as exc:
-                rejected.append(str(exc))
+            try:validated.append(check_action(action,self.allow_web))
+            except (ValueError,PermissionError) as exc:rejected.append(str(exc))
+        reply=plan["reply"]
+        if rejected:reply="Action plan rejected. Nothing ran."
+        elif validated:
+            self.pending.extend(validated);reply="Actions prepared. Not executed yet."
+        self.history.extend([{"role":"user","text":prompt[:4000]},{"role":"assistant","text":reply[:4000]}])
         return rejected
+
+    def receipt(self,text):
+        self.history.append({"role":"assistant","text":str(text)[:1600]})
 
     def next_action(self):
         return dict(self.pending[0]) if self.pending else None

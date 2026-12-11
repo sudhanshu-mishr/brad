@@ -34,7 +34,7 @@ def signal_rms(pcm):
     mean=sum(samples)/len(samples)
     return math.sqrt(sum((value-mean)**2 for value in samples)/len(samples))
 
-def listen(status=print):
+def listen(status=print,cancel=None):
     require_setup()
     import sounddevice as sd
     seconds=int(os.environ.get("BRAD_VOICE_SECONDS","15"))
@@ -47,6 +47,7 @@ def listen(status=print):
     silence=0
     with sd.RawInputStream(samplerate=RATE,channels=1,dtype="int16",blocksize=1600) as stream:
         for i in range(seconds*10):
+            if cancel is not None and cancel.is_set():raise RuntimeError('Recording cancelled')
             data,overflow=stream.read(1600)
             if overflow: raise RuntimeError("Microphone overflow; please record again")
             pcm=bytes(data)
@@ -63,7 +64,10 @@ def listen(status=print):
     if voiced<3:
         raise RuntimeError("No clear speech detected. Check the microphone or adjust BRAD_VAD_RMS.")
     status("Transcribing locally with SARA…")
-    return transcribe_pcm(b"".join(chunks))
+    if cancel is not None and cancel.is_set():raise RuntimeError("Recording cancelled")
+    result=transcribe_pcm(b"".join(chunks))
+    if cancel is not None and cancel.is_set():raise RuntimeError("Recording cancelled")
+    return result
 
 def transcribe_wav(path):
     with wave.open(str(path), "rb") as audio:

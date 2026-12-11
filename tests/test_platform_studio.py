@@ -20,10 +20,12 @@ class PlatformTests(unittest.TestCase):
     @patch("platform_runtime.subprocess.Popen")
     @patch("platform_runtime.platform.system",return_value="Darwin")
     def test_mac_app(self,os_name,popen):
-        launch_app("calculator",Path.home());popen.assert_called_once_with(["/usr/bin/open","-a","Calculator"])
+        popen.return_value.wait.return_value=0
+        launch_app("calculator",Path.home());self.assertEqual(popen.call_args.args[0],["/usr/bin/open","-a","Calculator"])
     @patch("platform_runtime.subprocess.Popen")
     @patch("platform_runtime.platform.system",return_value="Windows")
     def test_windows_app(self,os_name,popen):
+        popen.return_value.wait.return_value=0
         launch_app("calculator",Path.home());self.assertTrue(popen.call_args.args[0][0].endswith("calc.exe"))
     @patch("local_studio.subprocess.run")
     def test_media_input_validation(self,run):

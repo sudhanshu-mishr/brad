@@ -8,6 +8,9 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk, messagebox, filedialog, simpledialog
 from platform_runtime import start_speech
+from neural_voice import ready as neural_ready
+from fast_commands import quick_plan,auto_actions
+from local_runtime import WEB_ACTIONS
 from local_studio import inspect_image,local_video_trim,image_generate,whatsapp_url,available_modules
 import webbrowser
 import brad
@@ -39,13 +42,13 @@ class Desktop:
         self.live=False
         self.route=tk.StringVar(value="Auto")
         self.web=tk.BooleanVar(value=False)
-        self.voice=tk.BooleanVar(value=True)
-        self.auto_routine=tk.BooleanVar(value=False)
+        self.voice=tk.BooleanVar(value=False)
+        self.auto_routine=tk.BooleanVar(value=True)
         self.state=tk.StringVar(value="Starting local checks…")
         self.mode=tk.StringVar(value="LOCAL ONLY")
         root.title("BRAD — Personal intelligence")
         root.geometry("1000x720")
-        root.minsize(820,520)
+        root.minsize(760,540)
         root.configure(bg=BG)
         root.protocol("WM_DELETE_WINDOW",self.close)
         style=ttk.Style(root)
@@ -74,8 +77,8 @@ class Desktop:
         self.tools_button.pack(side="left",padx=3)
         self.web_button=ttk.Checkbutton(bar,text="Allow websites",variable=self.web,command=self.toggle_web)
         self.web_button.pack(side="left",padx=8)
-        ttk.Checkbutton(bar,text="Speak replies",variable=self.voice,command=self.toggle_speech).pack(side="right")
-        ttk.Checkbutton(bar,text="Auto routine tasks",variable=self.auto_routine).pack(side="right")
+        ttk.Checkbutton(bar,text="Neural voice",variable=self.voice,command=self.toggle_speech).pack(side="right")
+        ttk.Checkbutton(bar,text="Auto simple commands",variable=self.auto_routine).pack(side="right")
         chat_frame=tk.Frame(root,bg=PANEL)
         chat_frame.pack(fill="both",expand=True,padx=24,pady=(0,12))
         scroll=ttk.Scrollbar(chat_frame)
@@ -88,35 +91,37 @@ class Desktop:
         action=tk.Frame(root,bg=BG)
         action.pack(fill="x",padx=24,pady=(0,8))
         self.action_label=tk.Label(action,text="No pending actions",bg=BG,fg=MUTED,anchor="w")
-        self.action_label.pack(side="left",fill="x",expand=True)
-        self.approve_button=ttk.Button(action,text="Approve action",command=self.approve)
+        self.action_label.pack(fill="x",anchor="w")
+        approval_bar=tk.Frame(action,bg=BG);approval_bar.pack(fill="x")
+        self.approve_button=ttk.Button(approval_bar,text="Approve action",command=self.approve)
         self.approve_button.pack(side="right",padx=3)
-        self.batch_button=ttk.Button(action,text="Run reviewed routine",command=self.batch)
+        self.batch_button=ttk.Button(approval_bar,text="Run reviewed routine",command=self.batch)
         self.batch_button.pack(side="right",padx=3)
-        self.reject_button=ttk.Button(action,text="Discard actions",command=self.reject)
+        self.reject_button=ttk.Button(approval_bar,text="Discard actions",command=self.reject)
         self.reject_button.pack(side="right",padx=3)
         entry_frame=tk.Frame(root,bg=BG)
         entry_frame.pack(fill="x",padx=24,pady=(0,8))
         self.entry=tk.Text(entry_frame,height=3,wrap="word",font=("DejaVu Sans",11),bg=PANEL,fg=TEXT,insertbackground=TEXT,padx=10,pady=8,relief="flat")
-        self.entry.pack(side="left",fill="x",expand=True)
+        self.entry.pack(fill="x",expand=True)
+        composer=tk.Frame(entry_frame,bg=BG);composer.pack(fill="x",pady=(6,0))
         self.entry.bind("<Control-Return>",self.send_key)
         self.entry.bind("<Return>",self.enter_key)
-        self.mic_button=ttk.Button(entry_frame,text="Mic / SARA",command=self.record)
+        self.mic_button=ttk.Button(composer,text="Mic · auto send",command=self.record)
         self.mic_button.pack(side="left",padx=(8,4))
         style.configure("Primary.TButton",background=ACCENT,foreground=BG,padding=(14,9))
         style.map("Primary.TButton",background=[("active","#dddddd"),("disabled","#444444")],foreground=[("disabled","#aaaaaa")])
-        self.send_button=ttk.Button(entry_frame,text="Send",style="Primary.TButton",command=self.send)
+        self.send_button=ttk.Button(composer,text="Send",style="Primary.TButton",command=self.send)
         self.send_button.pack(side="left",padx=4)
-        self.stop_button=ttk.Button(entry_frame,text="Stop",command=self.stop_generation)
+        self.stop_button=ttk.Button(composer,text="Stop",command=self.stop_generation)
         self.stop_button.pack(side="left",padx=4)
-        self.route_box=ttk.Combobox(entry_frame,textvariable=self.route,values=("Auto","Fast chat","Deep chat","Agent","File agent"),state="readonly",width=11)
+        self.route_box=ttk.Combobox(composer,textvariable=self.route,values=("Auto","Fast chat","Deep chat","Agent","File agent"),state="readonly",width=11)
         self.route_box.pack(side="left",padx=4)
         self.progress=ttk.Progressbar(root,mode="indeterminate")
         self.progress.pack(fill="x",padx=24,pady=(0,6))
         tk.Label(root,textvariable=self.state,bg=BG,fg=MUTED,anchor="w",wraplength=860,justify="left").pack(fill="x",padx=24,pady=(0,16))
         root.bind("<Control-m>",lambda event:self.record())
         self.entry.focus_set()
-        self.append("BRAD","Namaste! Speak in Hinglish or type your request. I run locally. Review every proposed action before it is executed. Ctrl+Enter sends; a recorded transcript is editable before you send.")
+        self.append("BRAD","Namaste! Speak in Hinglish or type your request. I run locally. Mic submits automatically after silence. Simple commands run directly; other actions require review. Neural voice is optional and off.")
         self.root.after(70,self.poll)
         self.diagnose()
 
@@ -172,8 +177,8 @@ class Desktop:
                     if kind=="progress":
                         if self.cancel_event is None or not self.cancel_event.is_set():self.state.set(value)
                         continue
-                cancelled=kind=="plan" and self.cancel_event is not None and self.cancel_event.is_set()
-                if kind=="plan":self.cancel_event=None
+                cancelled=kind in {"plan","record"} and self.cancel_event is not None and self.cancel_event.is_set()
+                if kind in {"plan","record"}:self.cancel_event=None
                 if cancelled:ok=False;value="Generation stopped. No actions executed."
                 if kind=="plan" and not ok:
                     if self.live:
@@ -196,32 +201,39 @@ class Desktop:
                     self.append("SYSTEM",value)
                     self.state.set("System check complete")
                 elif kind=="record":
-                    self.entry.delete("1.0","end")
-                    self.entry.insert("1.0",value)
-                    self.entry.focus_set()
-                    self.state.set("Transcript ready — review or edit, then Send")
+                    self.state.set("Speech recognized · auto submitting")
+                    if isinstance(value,str) and value.strip():
+                        self.entry.delete("1.0","end")
+                        self.entry.insert("1.0",value.strip())
+                        self.send()
+                    else:self.append("SYSTEM","No speech recognized. Nothing submitted.")
+                    self.buttons()
+                    continue
                 elif kind=="plan":
                     prompt,plan=value
                     self.last_prompt=None
                     streamed=self.live
+                    rejected=self.session.accept(prompt,plan)
                     if streamed:
                         self.end_live()
                         if self.voice_stream is not None:self.voice_stream.finish()
+                    elif rejected:self.append("SYSTEM","Action plan rejected. Nothing ran.")
+                    elif plan["actions"]:self.append("BRAD","Command recognized. Running…" if self.auto_routine.get() and auto_actions(prompt,list(self.session.pending)) else "Action ready for review.")
                     else:self.append("BRAD",plan["reply"] or "(No text reply)")
                     self.entry.focus_set()
-                    for reason in self.session.accept(prompt,plan):
-                        self.append("SYSTEM","Blocked action: "+reason)
-                    if self.voice.get() and not streamed:self.say(plan["reply"])
+                    for reason in rejected:self.append("SYSTEM","Blocked action: "+reason)
+                    if self.voice.get() and not streamed and not plan["actions"] and not rejected:self.say(plan["reply"])
                     stats=plan.get("metrics",{})
                     if stats:
                         self.state.set(f'{stats.get("model")} · {stats.get("wall_ms",0):.1f} ms total · {stats.get("tokens_per_second","—")} tok/s')
                 elif kind=="action":
-                    self.append("SYSTEM",value)
+                    self.append("ACTION",value);self.session.receipt(value)
+                    self.state.set("Action result received")
                 elif kind=="studio":
                     self.append("BRAD",value)
                 self.show_action()
                 self.buttons()
-                if ok and kind=="plan" and self.auto_routine.get() and self.routine_only(): self.batch(auto=True)
+                if ok and kind=="plan" and self.auto_routine.get(): self.batch(auto=True)
         except queue.Empty: pass
         self.root.after(70,self.poll)
 
@@ -251,6 +263,11 @@ class Desktop:
             return
         route=self.route.get()
         if route=="File agent" and not messagebox.askyesno("Local file agent","Allow BRAD to search and read visible files within your shared folder for this request?\n\n"+str(brad.ROOT)+"\n\nNo file writes, app launches or network actions."):return
+        exact=quick_plan(prompt) if route in {"Auto","Agent"} else None
+        if exact and any(a["kind"] in WEB_ACTIONS for a in exact["actions"]) and not self.session.allow_web:
+            if not messagebox.askyesno("Open website?","This command opens an external website. Allow website actions for this session?"):
+                self.state.set("Website request cancelled");return
+            self.web.set(True);self.session.set_web(True);self.mode.set("WEB OPT-IN")
         self.stop_speech()
         self.last_prompt=prompt
         self.entry.delete("1.0","end")
@@ -286,7 +303,8 @@ class Desktop:
         if self.entry.get("1.0","end-1c").strip() and not messagebox.askyesno("Replace draft?","Replace the current draft with a new voice recording?"): return
         self.stop_speech()
         def status(message): self.events.put(("progress",True,message))
-        self.run("record",lambda:listen(status=status),"Preparing microphone…")
+        self.cancel_event=threading.Event();cancel=self.cancel_event
+        self.run("record",lambda:listen(status=status,cancel=cancel),"Preparing microphone…")
 
     def tools(self):
         if self.busy or self.session.pending:return
@@ -361,7 +379,7 @@ class Desktop:
             for name,fn in [("Local LLM",lambda:brad.require_local_model(brad.MODEL)),("SARA assets",require_setup)]:
                 try: fn(); output.append(name+": ready")
                 except Exception as exc: output.append(name+": "+str(exc))
-            output.append("Speech output: local OS voice or eSpeak; device availability varies")
+            output.append("Neural speech: optional; see VOICE.md. Legacy voice disabled.")
             output.append("Selected model: "+brad.MODEL)
             output.append("Shared folder: "+str(brad.ROOT))
             return "\n".join(output)
@@ -384,19 +402,20 @@ class Desktop:
         return bool(pending) and all(a["kind"] in {"list_files","find_files","system_status","read_file","open_app"} and a.get("name")!="terminal" for a in pending)
 
     def batch(self,auto=False):
-        if self.busy or not self.routine_only(): return
+        if self.busy:return
         actions=list(self.session.pending)
         from fast_commands import quick_plan
         if auto:
             history=self.session.context()
             user=next((x["text"] for x in reversed(history) if x["role"]=="user"),"")
-            exact=quick_plan(user)
-            if not exact or exact["actions"]!=actions: return
-        elif not messagebox.askyesno("Run routine tasks",json.dumps(actions,ensure_ascii=False,indent=2)):
+            if not auto_actions(user,actions):return
+        elif not self.routine_only() or not messagebox.askyesno("Run routine tasks",json.dumps(actions,ensure_ascii=False,indent=2)):
             return
         approved=[self.session.approve(a) for a in actions]
         self.displayed=None
-        self.run("action",lambda:reviewed_batch(approved,brad.execute,False),"Running reviewed routine…")
+        web=self.session.allow_web
+        if auto:self.run("action",lambda:"\n".join(brad.execute(a,web) for a in approved),"Running requested command…")
+        else:self.run("action",lambda:reviewed_batch(approved,brad.execute,False),"Running reviewed routine…")
 
     def approve(self):
         if self.busy or not self.displayed: return
@@ -436,6 +455,8 @@ class Desktop:
             self.speech=None
 
     def toggle_speech(self):
+        if self.voice.get() and not neural_ready():
+            self.voice.set(False);messagebox.showinfo("Optional neural voice","Install local Piper voice weights first. See VOICE.md.")
         if not self.voice.get(): self.stop_speech()
 
     def clear(self):

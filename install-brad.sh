@@ -7,7 +7,7 @@ src="$PWD"
 version="$(cat VERSION)"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid release version"; exit 1; }
 [[ "$(uname -s)" == Linux ]] || { echo "This installer supports Linux only."; exit 1; }
-for cmd in python3 node npm ollama flock sha256sum tar espeak-ng; do
+for cmd in python3 node npm ollama flock sha256sum tar; do
   command -v "$cmd" >/dev/null || { echo "Missing $cmd. See INSTALL.md."; exit 1; }
 done
 python3 -c 'import tkinter,sys; assert sys.version_info >= (3,10)' || { echo "Install python3-tk and Python 3.10+."; exit 1; }
