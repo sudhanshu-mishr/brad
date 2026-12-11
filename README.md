@@ -55,3 +55,6 @@ Desktop File agent mode requests explicit permission for a bounded read-only inv
 
 ### Desktop command hotfix
 Explicit English/Hinglish app commands bypass LLM; named browser/site launches, Linux editor detection and fallback editor are supported. Simple commands run automatically; explicit web permission applies. Invalid plans fail atomically. SARA mic auto-submits after silence. Legacy speech is disabled; optional neural voice, see VOICE.md. Launcher acknowledgment is not window/page verification.
+
+### Voice and foreground launch repair
+Tools → Install / test neural voice provisions the optional local Piper runtime and verified voice model. See VOICE.md. Linux uses named browser new-window launches and optional wmctrl/xprop foreground verification. Install wmctrl and x11-utils on X11. Wayland compositor focus policy may prevent forced activation; unverified launches are labeled accordingly.

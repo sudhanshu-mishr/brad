@@ -24,12 +24,13 @@ class CommandsTests(unittest.TestCase):
         self.assertTrue(s.accept("test",{"reply":"Opened","actions":[{"kind":"open_app","name":"brave"},{"kind":"shell"}]}))
         self.assertFalse(s.pending)
         self.assertIn("Nothing ran",s.context()[-1]["text"])
+    @patch("platform_runtime.focus",return_value=False)
     @patch("platform_runtime.platform.system",return_value="Linux")
     @patch("platform_runtime.shutil.which",side_effect=lambda x:"/usr/bin/"+x if x=="brave-browser" else None)
     @patch("platform_runtime.subprocess.Popen")
-    def test_launch(self,popen,which,system):
+    def test_launch(self,popen,which,system,focus):
         popen.return_value.wait.side_effect=subprocess.TimeoutExpired("brave",.4)
         self.assertIn("accepted",launch_app("brave",Path.home(),"https://web.whatsapp.com/"))
-        self.assertEqual(popen.call_args.args[0],["/usr/bin/brave-browser","https://web.whatsapp.com/"])
+        self.assertEqual(popen.call_args.args[0],["/usr/bin/brave-browser","--new-window","https://web.whatsapp.com/"])
         popen.return_value.wait.side_effect=None;popen.return_value.wait.return_value=1
         with self.assertRaises(RuntimeError):launch_app("brave",Path.home())

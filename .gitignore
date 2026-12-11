@@ -20,3 +20,5 @@ local-port.pending
 
 brad-profile.json
 brad-profile.tmp
+
+.voice-venv/

@@ -15,5 +15,12 @@ def main():
         if not text.edit_modified() or messagebox.askyesno("Close editor?","Discard unsaved changes?"):root.destroy()
     tk.Button(root,text="Save as…",command=save).pack(anchor="e",padx=12,pady=8)
     text.pack(fill="both",expand=True,padx=12,pady=(0,12));text.insert("1.0",initial);text.edit_modified(bool(initial));text.focus_set()
-    root.protocol("WM_DELETE_WINDOW",close);root.mainloop()
+    root.protocol("WM_DELETE_WINDOW",close)
+    def present():
+        root.deiconify();root.lift()
+        try:
+            root.attributes("-topmost",True);text.focus_force()
+            root.after(400,lambda:root.attributes("-topmost",False))
+        except tk.TclError:pass
+    root.after_idle(present);root.mainloop()
 if __name__=="__main__":main()

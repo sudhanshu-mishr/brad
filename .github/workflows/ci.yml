@@ -36,3 +36,5 @@ jobs:
         run: |
           python -m unittest discover -s release -p 'test_*.py' -v
           for script in install-brad.sh start-brad.sh release/build-play.sh release/build-android.sh; do bash -n "$script"; done
+
+      - run: python -m compileall -q setup_voice.py neural_voice.py window_focus.py simple_editor.py

@@ -231,6 +231,8 @@ class Desktop:
                     self.state.set("Action result received")
                 elif kind=="studio":
                     self.append("BRAD",value)
+                elif kind=="voice_setup":
+                    self.voice.set(True);self.append("SYSTEM",value);self.state.set("Local neural voice ready")
                 self.show_action()
                 self.buttons()
                 if ok and kind=="plan" and self.auto_routine.get(): self.batch(auto=True)
@@ -315,7 +317,7 @@ class Desktop:
                          ("Release AI memory",self.release_memory),
                          ("Benchmark local inference",lambda:self.run("studio",lambda:json.dumps(benchmark(brad.MODEL),indent=2),"Measuring two local responses…")),
                          ("Analyze an image",self.vision),("Trim a video",self.trim),("Generate image (optional)",self.generate_image),
-                         ("WhatsApp draft",self.whatsapp),("Browser setup",self.chrome_setup),("Mobile pairing",self.mobile_setup)]:
+                         ("Install / test neural voice",self.voice_setup),("WhatsApp draft",self.whatsapp),("Browser setup",self.chrome_setup),("Mobile pairing",self.mobile_setup)]:
             menu.add_command(label=label,command=fn)
         menu.tk_popup(self.tools_button.winfo_rootx(),self.tools_button.winfo_rooty()+self.tools_button.winfo_height())
 
@@ -397,7 +399,7 @@ class Desktop:
             for name,fn in [("Local LLM",lambda:brad.require_local_model(brad.MODEL)),("SARA assets",require_setup)]:
                 try: fn(); output.append(name+": ready")
                 except Exception as exc: output.append(name+": "+str(exc))
-            output.append("Neural speech: optional; see VOICE.md. Legacy voice disabled.")
+            output.append("Neural speech: "+("installed" if neural_ready() else "Tools → Install / test neural voice"))
             output.append("Selected model: "+brad.MODEL)
             output.append("Shared folder: "+str(brad.ROOT))
             return "\n".join(output)
@@ -472,9 +474,15 @@ class Desktop:
             if self.speech.poll() is None: self.speech.terminate()
             self.speech=None
 
+    def voice_setup(self):
+        if self.busy or self.session.pending:return
+        if not messagebox.askyesno("Install offline neural voice?","Download Piper and a 63 MB English voice once. Dependencies add more storage. No prompts leave this device. Install and play a test sample?"):return
+        from setup_voice import install
+        self.run("voice_setup",lambda:install(status=lambda msg:self.events.put(("progress",True,msg)),play=True),"Setting up neural voice…")
+
     def toggle_speech(self):
         if self.voice.get() and not neural_ready():
-            self.voice.set(False);messagebox.showinfo("Optional neural voice","Install local Piper voice weights first. See VOICE.md.")
+            self.voice.set(False);self.voice_setup()
         if not self.voice.get(): self.stop_speech()
 
     def clear(self):

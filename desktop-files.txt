@@ -59,6 +59,7 @@ sara/transcribe.mjs
 sara_voice.py
 sara_worker.py
 setup-brad.sh
+setup_voice.py
 simple_editor.py
 start-brad.sh
 start-mobile.sh
@@ -76,4 +77,6 @@ tests/test_pairing_setup.py
 tests/test_performance.py
 tests/test_platform_studio.py
 tests/test_sara_voice.py
+tests/test_window_focus.py
 voice_stream.py
+window_focus.py

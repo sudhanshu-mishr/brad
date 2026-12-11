@@ -1,6 +1,7 @@
 """Fixed native application adapters; never execute model-generated command lines."""
 import os,platform,shutil,subprocess,sys,webbrowser
 from pathlib import Path
+from window_focus import focus
 BROWSERS={"brave","chrome","firefox","edge","vivaldi","opera"}
 LINUX={"brave":("brave-browser","brave-browser-stable","brave"),"chrome":("google-chrome","google-chrome-stable","chromium","chromium-browser"),
  "firefox":("firefox",),"edge":("microsoft-edge","microsoft-edge-stable"),"vivaldi":("vivaldi","vivaldi-stable"),"opera":("opera",),
@@ -44,10 +45,13 @@ def editor_text(text=""):
     return "Text editor launch accepted; draft is unsaved."
 def launch_app(name,root,url=None):
     if url is not None and name not in BROWSERS|{"browser"}:raise ValueError("Not a browser")
-    if name=="files":open_path(root);return "File manager launch accepted"
+    if name=="files":
+        open_path(root)
+        return "File manager launch accepted"+(" · foreground confirmed" if platform.system()=="Linux" and focus("files",2) else " · foreground not verified")
     system=platform.system()
     if name=="browser":
-        if webbrowser.open(url or "about:blank"):return "Default browser accepted launch request (page not verified)"
+        if webbrowser.open(url or "about:blank",new=1,autoraise=True):
+            return "Default browser accepted launch request"+(" · foreground confirmed" if system=="Linux" and focus("browser",2) else " · foreground not verified")
         for candidate in ("brave","chrome","firefox","edge","vivaldi","opera"):
             try:return launch_app(candidate,root,url)
             except (RuntimeError,OSError):continue
@@ -57,19 +61,24 @@ def launch_app(name,root,url=None):
         else:commands=[[str(Path(os.environ.get("SystemRoot",r"C:\Windows"))/"System32"/{"calculator":"calc.exe","editor":"notepad.exe","terminal":"cmd.exe"}[name])]]
     elif system=="Darwin":commands=[["/usr/bin/open","-a",MAC[name]]]
     else:commands=linux_commands(name)
+    if system=="Linux" and url is None and name in BROWSERS|{"editor","calculator"} and focus(name):
+        return name.title()+" brought to foreground (verified)"
     errors=[]
     for cmd in commands:
         try:
-            spawn(cmd+([url or "about:blank"] if name in BROWSERS else []))
-            return name.title()+" launch accepted"+(" · website load not verified" if url else " · window visibility not verified")
+            args=[url or "about:blank"] if name in BROWSERS else []
+            if system=="Linux" and name in BROWSERS:args=["--new-window",*args]
+            spawn(cmd+args)
+            foreground=system=="Linux" and focus(name,2.5)
+            return name.title()+" launch accepted"+(" · foreground confirmed" if foreground else " · foreground not verified")+(" · page load not verified" if url else "")
         except (OSError,RuntimeError) as exc:errors.append(str(exc))
     if name=="editor":return editor_text()
     raise RuntimeError("Could not launch "+name+". "+(errors[-1] if errors else "No supported installation found."))
 def start_speech(text):
     # Legacy callers remain compatible, but only the explicit local neural model may speak.
-    from neural_voice import ready
+    from neural_voice import ready,voice_python
     if not ready():return None
-    p=subprocess.Popen([sys.executable,str(Path(__file__).with_name("neural_voice.py"))],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    p=subprocess.Popen([str(voice_python()),str(Path(__file__).with_name("neural_voice.py"))],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     try:p.stdin.write(text[:1500].encode("utf-8"));p.stdin.close()
     except OSError:pass
     return p
