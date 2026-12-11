@@ -38,3 +38,6 @@ See [INSTALL.md](INSTALL.md) for the user-local Linux installer, Android setup a
 
 ## 0.4.1 release reliability
 Android CI retries transient repository failures only, retains dependency caches on branches, and checks the unified archive's manifest and checksums. Linux setup resumes interrupted installation and provisions a dedicated BRAD model cache shared across versions. Android first setup tests actual local generation before reporting success; Tools → Check local AI repeats the check. No hardware compatibility or production approval is implied by build success.
+
+## BRAD 0.5 modular cross-platform preview
+See [PLATFORMS.md](PLATFORMS.md) for lightweight Windows/macOS/Linux source bootstrap, RAM-based local model recommendations, optional vision, FFmpeg video trimming, local image generation adapter and reviewed WhatsApp drafts. Cross-platform checks and bootstrap archive workflow are configured. Actual OS installers, device tests, independent mobile SARA, iOS and universal agent capabilities remain pending. Android and Chrome remain available from the unified release workflow.

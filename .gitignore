@@ -17,3 +17,6 @@ release-output/
 local-port.txt
 local-port.pending
 .installed
+
+brad-profile.json
+brad-profile.tmp

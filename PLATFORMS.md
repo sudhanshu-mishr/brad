@@ -1,0 +1,18 @@
+# BRAD 0.5 — modular desktop preview
+
+## Setup and launch
+The portable source ZIP is deliberately small, not a self-contained signed executable. On Windows install Python 3.10+ with Tcl/Tk and Ollama first. Extract to a user-writable folder, then run BRAD-Windows.cmd. On macOS install Python with Tk and Ollama, run python3 desktop_bootstrap.py auto from the extracted folder (or BRAD-macOS.command after marking executable). Linux retains its existing installer; the portable bootstrap also supports Linux with Tk installed.
+
+The launcher recommends a local model based on physical RAM. Override explicitly via python desktop_bootstrap.py setup --profile fast --voice --vision (use py -3 on Windows). Node 22.12+ is required only for optional SARA setup. The selected model and optional vision weights download once after confirmation; subsequent run never invokes a downloader. The dedicated local engine uses loopback port 11435 and OLLAMA_NO_CLOUD=1. No unknown listener is reused intentionally. Leave sufficient space; models and inference cache consume much more than source ZIP. CPU/GPU performance varies; no speed guarantee. The standalone phone still uses its existing LiteRT-LM model; desktop model profile choices are not mobile formats.
+
+## Tools
+- Image analysis: choose an image explicitly, then ask a question. Gemma 3 4B must be installed in the local model cache (setup --vision). Image is resized and sent only to loopback Ollama. No automatic screen monitoring or vision-driven clicks.
+- Video trimming: install trusted FFmpeg separately. Choose a local video, start and duration; BRAD creates a new MP4 in BRAD Share without overwriting the original. This is ordinary offline video editing, not text-to-video generation.
+- Optional image generation: install compatible stable-diffusion.cpp sd-cli and trusted complete SD 1.5 weights (safetensors/GGUF) separately. Select weights and prompt; BRAD requests a 512x512 PNG. Model and CLI compatibility and speed are unverified; verify licenses and use permitted content. No arbitrary command or remote inference fallback.
+- WhatsApp: enable web actions, specify recipient in international format and review draft. Opens official click-to-chat URL; the user sends it. Android SMS drafts remain supported; delivery depends on network and app/account access. No automated bulk messaging, hidden access, or bypass of platform restrictions.
+- Windows/macOS use platform-native application launch and voice adapters. Chrome native messaging setup and LAN pairing docs are still Linux-focused. Test native launch, audio permissions and tool behavior on real systems.
+
+## Roadmap and boundaries
+Windows/macOS bootstrap is a source preview, not signed MSI/MSIX/DMG; no iOS app, App Store approval, Android stand-alone SARA, full-screen control, universal messaging or video generation yet. Vision-to-action needs bounded observation and verification with per-app permissions. iOS needs a native app and supported App Intents/Shortcuts, not a desktop control shim. Video generation (Wan 2.1 1.3B or compatible quantized model) is an optional GPU-oriented research track, not an essential mobile download. FFmpeg, image runtime and model weights are deliberately not bundled. Installation may require internet; core inference after setup is local. External messaging, sites and model acquisition require connectivity.
+
+Model refs: https://ollama.com/library/qwen2.5/tags ; https://ollama.com/library/gemma3/tags ; https://github.com/leejet/stable-diffusion.cpp ; https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B . Review applicable model licenses before public redistribution.

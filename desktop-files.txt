@@ -1,9 +1,12 @@
 AGENT.md
+BRAD-Windows.cmd
+BRAD-macOS.command
 CHROME.md
 INSTALL.md
 LOCAL_FIRST.md
 MOBILE.md
 OFFLINE.md
+PLATFORMS.md
 PLAY_RELEASE.md
 PRIVACY_DRAFT.md
 README.md
@@ -25,14 +28,18 @@ chrome-extension/panel.js
 chrome_host.py
 companion.py
 desktop-files.txt
+desktop_bootstrap.py
 desktop_session.py
 fast_commands.py
+hardware.py
 install-brad.sh
 install-chrome.sh
 install_chrome.py
 local_runtime.py
+local_studio.py
 mobile_server.py
 offline_doctor.py
+platform_runtime.py
 requirements.txt
 sara/audio.mjs
 sara/audio.test.mjs
@@ -52,4 +59,5 @@ tests/test_core.py
 tests/test_desktop_session.py
 tests/test_mobile_server.py
 tests/test_offline.py
+tests/test_platform_studio.py
 tests/test_sara_voice.py

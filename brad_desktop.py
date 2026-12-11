@@ -6,7 +6,10 @@ import subprocess
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog, simpledialog
+from platform_runtime import start_speech
+from local_studio import inspect_image,local_video_trim,image_generate,whatsapp_url,available_modules
+import webbrowser
 import brad
 from desktop_session import DesktopSession
 from sara_voice import listen, require_setup
@@ -60,8 +63,8 @@ class Desktop:
         self.check.pack(side="left",padx=3)
         self.clear_button=ttk.Button(bar,text="New chat",command=self.clear)
         self.clear_button.pack(side="left",padx=3)
-        ttk.Button(bar,text="Chrome setup",command=self.chrome_setup).pack(side="left",padx=3)
-        ttk.Button(bar,text="Mobile",command=self.mobile_setup).pack(side="left",padx=3)
+        self.tools_button=ttk.Button(bar,text="Tools",command=self.tools)
+        self.tools_button.pack(side="left",padx=3)
         self.web_button=ttk.Checkbutton(bar,text="Allow websites",variable=self.web,command=self.toggle_web)
         self.web_button.pack(side="left",padx=8)
         ttk.Checkbutton(bar,text="Speak replies",variable=self.voice,command=self.toggle_speech).pack(side="right")
@@ -115,7 +118,7 @@ class Desktop:
 
     def buttons(self):
         waiting=bool(self.session.pending)
-        for button in (self.send_button,self.mic_button,self.clear_button,self.check,self.web_button):
+        for button in (self.send_button,self.mic_button,self.clear_button,self.check,self.web_button,self.tools_button):
             button.configure(state="disabled" if self.busy or waiting else "normal")
         self.batch_button.configure(state="normal" if waiting and not self.busy and self.routine_only() else "disabled")
         for button in (self.approve_button,self.reject_button):
@@ -170,6 +173,8 @@ class Desktop:
                     if self.voice.get(): self.say(plan["reply"])
                 elif kind=="action":
                     self.append("SYSTEM",value)
+                elif kind=="studio":
+                    self.append("BRAD",value)
                 self.show_action()
                 self.buttons()
                 if ok and kind=="plan" and self.auto_routine.get() and self.routine_only(): self.batch(auto=True)
@@ -215,6 +220,51 @@ class Desktop:
         def status(message): self.events.put(("progress",True,message))
         self.run("record",lambda:listen(status=status),"Preparing microphone…")
 
+    def tools(self):
+        if self.busy or self.session.pending:return
+        menu=tk.Menu(self.root,tearoff=False)
+        for label,fn in [("Model and device status",lambda:self.run("studio",available_modules,"Checking local modules…")),
+                         ("Analyze an image",self.vision),("Trim a video",self.trim),("Generate image (optional)",self.generate_image),
+                         ("WhatsApp draft",self.whatsapp),("Chrome setup",self.chrome_setup),("Mobile pairing",self.mobile_setup)]:
+            menu.add_command(label=label,command=fn)
+        menu.tk_popup(self.tools_button.winfo_rootx(),self.tools_button.winfo_rooty()+self.tools_button.winfo_height())
+
+    def vision(self):
+        if self.busy:return
+        path=filedialog.askopenfilename(filetypes=[("Images","*.png *.jpg *.jpeg *.webp")])
+        if not path:return
+        q=simpledialog.askstring("Local vision","What should BRAD explain about this image?",initialvalue="Describe this image")
+        if q:self.run("studio",lambda:inspect_image(path,q),"Analyzing selected image on this device…")
+
+    def trim(self):
+        if self.busy:return
+        path=filedialog.askopenfilename(filetypes=[("Videos","*.mp4 *.mov *.mkv *.webm")])
+        if not path:return
+        start=simpledialog.askfloat("Trim video","Start in seconds",minvalue=0)
+        if start is None:return
+        duration=simpledialog.askfloat("Trim video","Duration in seconds (max 600)",minvalue=0.1,maxvalue=600)
+        if duration is not None:self.run("studio",lambda:local_video_trim(path,start,duration,brad.ROOT),"Editing video locally…")
+
+    def generate_image(self):
+        if self.busy:return
+        if not messagebox.askyesno("Optional local image generation","Requires a compatible sd-cli and trusted SD 1.5 model file, installed separately. CPU generation can be slow. Continue?"):return
+        path=filedialog.askopenfilename(filetypes=[("Model weights","*.safetensors *.gguf")])
+        if not path:return
+        prompt=simpledialog.askstring("Image generation","Describe the image")
+        if prompt:self.run("studio",lambda:image_generate(path,prompt,brad.ROOT),"Generating locally; large models may take time…")
+
+    def whatsapp(self):
+        if self.busy or not self.session.allow_web:
+            messagebox.showinfo("WhatsApp","Enable web actions first. Delivery requires internet.");return
+        number=simpledialog.askstring("Recipient","International phone number, with country code")
+        if not number:return
+        text=simpledialog.askstring("Message","Draft text")
+        if not text:return
+        try:url=whatsapp_url(number,text)
+        except ValueError as exc:messagebox.showerror("Invalid draft",str(exc));return
+        if messagebox.askyesno("Review WhatsApp draft",number+"\n\n"+text+"\n\nOpen this chat? You still press Send."):
+            self.run("studio",lambda:brad.execute({"kind":"open_url","url":url},True),"Opening WhatsApp draft…")
+
     def mobile_setup(self):
         messagebox.showinfo("BRAD Mobile",
             "Install the Android debug APK (see MOBILE.md). On a trusted Wi-Fi network run:\n\n"
@@ -234,7 +284,8 @@ class Desktop:
             for name,fn in [("Local LLM",lambda:brad.require_local_model(brad.MODEL)),("SARA assets",require_setup)]:
                 try: fn(); output.append(name+": ready")
                 except Exception as exc: output.append(name+": "+str(exc))
-            output.append("Speech output: "+("eSpeak NG available" if shutil.which("espeak-ng") else "not installed"))
+            output.append("Speech output: local OS voice or eSpeak; device availability varies")
+            output.append("Selected model: "+brad.MODEL)
             output.append("Shared folder: "+str(brad.ROOT))
             return "\n".join(output)
         self.run("health",checks,"Checking local dependencies…")
@@ -303,8 +354,8 @@ class Desktop:
 
     def say(self,text):
         self.stop_speech()
-        if text.strip() and shutil.which("espeak-ng"):
-            try: self.speech=subprocess.Popen(["espeak-ng","-s","165","--",text[:1500]],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        if text.strip():
+            try: self.speech=start_speech(text)
             except OSError: self.append("SYSTEM","Speech output unavailable.")
 
     def stop_speech(self):

@@ -74,5 +74,5 @@ def require_local_model(model):
 
 def local_chat(model, messages):
     return local_request("POST", "/api/chat", {
-        "model": model, "stream": False, "format": "json", "keep_alive": "5m", "messages": messages,
+        "model": model, "stream": False, "format": "json", "keep_alive": "5m", "options": {"num_ctx": 4096, "num_predict": 1200}, "messages": messages,
     }, timeout=180)

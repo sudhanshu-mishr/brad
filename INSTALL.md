@@ -24,3 +24,6 @@ Use a signed AAB, not a debug APK. See PLAY_RELEASE.md. The CI-produced unsigned
 
 ## 0.4.1 installer update
 Run install-brad.sh again to resume the same version/source after a failed setup. The installer copies only desktop-files.txt entries and keeps the previous active version until checks succeed. Installed BRAD versions share a dedicated Ollama model directory at $XDG_DATA_HOME/brad-app/models (default ~/.local/share/brad-app/models); a first install may download Gemma even if a different Ollama service already has it. Close the running BRAD application before updating. BRAD's own engine is protected by a per-user lock and will not reuse an unknown listener on port 11435. The optional mobile server and Chrome native host use the installed version's local-port.txt; keep the desktop running. Android setup now runs a local generation check, but a failed runtime check can occur after a checksum-valid model has already been installed. Use a smaller compatible model if needed. Real hardware and disconnected operation still require tests.
+
+## 0.5 portable desktop preview
+See PLATFORMS.md. Extract the optional desktop bootstrap ZIP and run the matching platform launcher. Python/Tk and Ollama are prerequisites, not bundled. Optional SARA needs Node. Linux installation remains supported. Initial setup can download gigabytes depending on the chosen profile.

@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlparse, quote_plus
 from local_runtime import local_chat, require_local_model, check_action
 from fast_commands import quick_plan
+from platform_runtime import launch_app, open_path, start_speech
 
 HOME=Path.home()
 DATA=HOME/'.local/share/brad'
@@ -31,7 +32,7 @@ def scoped(path='.'):
     if not isinstance(path,str) or len(path)>1024:
         raise ValueError('Invalid file path')
     relative=Path(path)
-    if relative.is_absolute() or any(x=='..' or x.startswith('.') for x in relative.parts):
+    if relative.is_absolute() or relative.drive or any(x=='..' or x.startswith('.') for x in relative.parts):
         raise ValueError('Use a visible relative path within the shared folder')
     p=(ROOT/relative).resolve()
     if not p.is_relative_to(ROOT) or any(x.startswith('.') for x in p.relative_to(ROOT).parts):
@@ -45,7 +46,7 @@ def plan(prompt, allow_web=False, history=None):
     require_local_model(MODEL)
     policy = ("Web actions are enabled by the operator but may fail without internet. Never claim a web action succeeded before it runs."
               if allow_web else "Local-only mode: search, external URLs and other AI websites are unavailable. Explain this instead of proposing a web action. Local knowledge is still available; say when you do not know.")
-    p=json.loads(local_chat(MODEL, [{'role':'system','content':SYSTEM + '\n' + policy},{'role':'user','content':json.dumps({'request':prompt,'memory_data':notes(),'recent_conversation_data':(history or [])[-8:]})}])['message']['content'])
+    p=json.loads(local_chat(MODEL, [{'role':'system','content':SYSTEM + '\n' + policy},{'role':'user','content':json.dumps({'request':prompt,'memory_data':[n[:500] for n in notes()[:6]],'recent_conversation_data':[{'role':h.get('role'),'text':str(h.get('text',''))[:700]} for h in (history or [])[-6:]]})}])['message']['content'])
     if not isinstance(p,dict) or not isinstance(p.get('reply'),str) or len(p['reply'])>12000 or not isinstance(p.get('actions'),list) or len(p['actions'])>8: raise ValueError('Invalid model output')
     return p
 APPS={'calculator':['gnome-calculator'],'terminal':['x-terminal-emulator'],'files':['xdg-open',str(ROOT)],'editor':['gedit'],'browser':['xdg-open','about:blank']}
@@ -64,7 +65,7 @@ def execute(a, allow_web=False):
         name=a['name'].lower()
         if name=='browser':
             webbrowser.open('about:blank'); return 'Opened browser without requesting a website'
-        cmd=APPS[name]; subprocess.Popen(cmd); return 'Launched app'
+        launch_app(name,ROOT); return 'Application launch requested'
     if k in ('type_text','ai_prompt'):
         import pyautogui, pyperclip
         if k=='ai_prompt': webbrowser.open('https://chatgpt.com/')
@@ -72,7 +73,7 @@ def execute(a, allow_web=False):
         time.sleep(7)
         old=pyperclip.paste()
         try:
-            pyperclip.copy(a['text']); pyautogui.hotkey('ctrl','v'); time.sleep(1)
+            pyperclip.copy(a['text']); pyautogui.hotkey('command' if platform.system()=='Darwin' else 'ctrl','v'); time.sleep(1)
         finally: pyperclip.copy(old)
         return 'Pasted draft; review before sending'
     if k=='system_status':
@@ -122,11 +123,12 @@ def execute(a, allow_web=False):
         p=scoped(a['path'])
         if not p.is_file() or p.suffix.lower() not in {'.txt','.md','.pdf','.png','.jpg','.jpeg','.csv','.json','.log','.webp','.wav','.mp3'}:
             raise ValueError('Only regular supported documents, images and audio can be opened')
-        subprocess.Popen(['xdg-open',str(p)])
+        open_path(p)
         return 'File open requested'
     raise ValueError('Unknown action')
 def speak(text):
-    if shutil.which('espeak-ng'): subprocess.run(['espeak-ng','-s','165','--',text[:1500]],check=False)
+    p=start_speech(text)
+    if p is not None:p.wait()
 def listen():
     from sara_voice import listen as sara_listen, review_transcript
     return review_transcript(sara_listen())
