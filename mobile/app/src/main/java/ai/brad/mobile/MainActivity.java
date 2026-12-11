@@ -24,7 +24,7 @@ import java.util.concurrent.*;
 import java.util.regex.*;
 
 public class MainActivity extends Activity {
-    private static final int BG=0xff0b1018,PANEL=0xff151e2b,ACCENT=0xff86ebd2,FG=0xffe3edf6,MUTED=0xff9cb1c4;
+    private static final int BG=0xff080808,PANEL=0xff1a1a1a,ACCENT=0xfff5f5f5,FG=0xffeeeeee,MUTED=0xffa0a0a0;
     private static final int MIC=10,OPEN=11,SAVE=12,MODEL=13;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final ArrayList<Button> controls=new ArrayList<>();
@@ -39,6 +39,8 @@ public class MainActivity extends Activity {
     private ProgressBar progress;
     private String expectedModelHash="";
     private String pendingPrompt;
+    private volatile boolean cancelInstall=false;
+    private boolean installing=false;
     private final ArrayDeque<String> recent=new ArrayDeque<>();
     private boolean busy,pcVoice;
     private volatile boolean foreground=true;
@@ -68,36 +70,71 @@ public class MainActivity extends Activity {
         LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
         orb=new SignalOrb(this);header.addView(orb,new LinearLayout.LayoutParams(dp(62),dp(62)));
         LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);brand.setPadding(dp(9),0,0,0);
-        TextView title=text("B R A D",27,ACCENT);title.setTypeface(null,Typeface.BOLD);brand.addView(title);
+        TextView title=text("BRAD",26,ACCENT);title.setTypeface(null,Typeface.BOLD);brand.addView(title);
         badge=text("",11,MUTED);brand.addView(badge);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));body.addView(header);
         updateBadge();
-        LinearLayout row=row();button(row,"Local model",this::modelSetup);
+        LinearLayout row=row();button(row,"Model",this::modelSetup);
         if(BuildConfig.LAN_ENABLED)button(row,"Devices",this::devices);
         button(row,"New chat",()->{chat.removeAllViews();recent.clear();say("Namaste. What can I do for you?");});body.addView(row);
         scroll=new ScrollView(this);chat=new LinearLayout(this);chat.setOrientation(LinearLayout.VERTICAL);scroll.addView(chat);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         files=new LinearLayout(this);files.setOrientation(LinearLayout.VERTICAL);files.setVisibility(View.GONE);chat.addView(files);
-        LinearLayout tools=row();if(BuildConfig.LAN_ENABLED)button(tools,"PC files",()->list("."));button(tools,"Files",this::pickFile);button(tools,"Notes",this::showNotes);body.addView(tools);
-        input=new EditText(this);input.setTextColor(FG);input.setHintTextColor(MUTED);input.setHint("Ask or command BRAD…");input.setTextSize(15);input.setMinLines(2);input.setMaxLines(4);input.setBackground(round(PANEL));input.setPadding(dp(12),dp(8),dp(12),dp(8));body.addView(input,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout tools=row();if(BuildConfig.LAN_ENABLED)button(tools,"PC files",()->list("."));button(tools,"Files",this::pickFile);button(tools,"Notes",this::showNotes);button(tools,"Agent",this::agentDraft);body.addView(tools);
+        input=new EditText(this);input.setTextColor(FG);input.setHintTextColor(MUTED);input.setHint("Ask anything, or give me a task…");input.setTextSize(15);input.setMinLines(2);input.setMaxLines(4);input.setBackground(round(PANEL));input.setPadding(dp(12),dp(8),dp(12),dp(8));body.addView(input,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout actions=row();button(actions,"Local mic",()->voice(false));if(BuildConfig.LAN_ENABLED)button(actions,"SARA / PC",()->voice(true));button(actions,"Send",this::send);body.addView(actions);
-        LinearLayout extra=row();button(extra,"Speak reply",this::speak);button(extra,"Stop voice",this::stopVoice);body.addView(extra);
+        LinearLayout extra=row();button(extra,"Speak reply",this::speak);button(extra,"Stop",()->{cancelInstall=true;stopVoice();if(installing)status.setText("Cancelling model installation…");});body.addView(extra);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);progress.setVisibility(View.INVISIBLE);body.addView(progress,new LinearLayout.LayoutParams(-1,dp(3)));
         status=text("Ready · no cloud AI",12,MUTED);body.addView(status);
         say(phoneModel.installed()?"Namaste. Your local model is installed. Ask me something in English or Hinglish.":"Namaste. Import a local model once to unlock AI conversations without Wi-Fi or a PC. Notes, files and basic commands work immediately.");
         tts=new TextToSpeech(this,result->{ttsReady=result==TextToSpeech.SUCCESS;});
+        if(!phoneModel.installed()&&!getPreferences(MODE_PRIVATE).getBoolean("welcomed",false)){
+            getPreferences(MODE_PRIVATE).edit().putBoolean("welcomed",true).apply();
+            body.post(()->{if(!isFinishing())modelSetup();});
+        }
     }
     private void updateBadge(){
         badge.setText(usePc&&pc!=null?"PAIRED PC · PRIVATE LAN":phoneModel.installed()?"ON-DEVICE AI · LOCAL ONLY":"PHONE ONLY · IMPORT MODEL");
     }
     private void modelSetup(){
-        String details=(phoneModel.installed()?"Local model installed.":"No model imported yet.")+"\nImport a compatible .litertlm file from local storage, e.g. Gemma 3 1B IT q4. Model weights stay on the phone. BRAD never downloads a model automatically.";
+        String details=(phoneModel.installed()?"Model installed on your phone.":"Set up BRAD once.")+"\n\nRecommended: "+ModelDownload.NAME+" (~1.6 GB). After setup, chat runs on this phone, even in airplane mode. A compatible imported model also works.";
+        new AlertDialog.Builder(this).setTitle("Your local intelligence").setMessage(details)
+            .setNegativeButton("Later",null)
+            .setNeutralButton("Import file",(d,w)->importModel())
+            .setPositiveButton(BuildConfig.LAN_ENABLED?"Install model":"Import model",(d,w)->{
+                if(!BuildConfig.LAN_ENABLED){importModel();return;}
+                new AlertDialog.Builder(this).setTitle("One-time model download").setMessage("Download about 1.6 GB from Hugging Face (Apache 2.0 model). Wi-Fi recommended. Existing model is preserved until checksum verification succeeds. No chat or audio is uploaded.").setNegativeButton("Cancel",null).setPositiveButton("Download",(x,y)->downloadModel()).show();
+            }).show();
+    }
+    private void importModel(){
         EditText hash=new EditText(this);hash.setSingleLine(true);hash.setTextSize(12);hash.setHint("Trusted SHA-256 (optional)");
-        new AlertDialog.Builder(this).setTitle("On-device intelligence").setMessage(details).setView(hash)
-            .setNegativeButton("Close",null).setPositiveButton("Import model",(dialog,w)->{
+        new AlertDialog.Builder(this).setTitle("Import .litertlm").setMessage("Select a compatible model file already on your phone.").setView(hash)
+            .setNegativeButton("Cancel",null).setPositiveButton("Choose file",(dialog,w)->{
                 expectedModelHash=hash.getText().toString().trim();
                 if(!expectedModelHash.isEmpty()&&!expectedModelHash.matches("(?i)[a-f0-9]{64}")){status.setText("Invalid SHA-256");return;}
-                Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);picker.setType("application/octet-stream");picker.addCategory(Intent.CATEGORY_OPENABLE);
+                Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);picker.setType("*/*");picker.addCategory(Intent.CATEGORY_OPENABLE);
                 try{startActivityForResult(picker,MODEL);}catch(ActivityNotFoundException ex){status.setText("Model file picker unavailable");}
-            }).setNeutralButton("Use phone AI",(dialog,w)->{usePc=false;recent.clear();updateBadge();status.setText("Phone-local mode selected");}).show();
+            }).show();
+    }
+    private void downloadModel(){
+        if(busy||!BuildConfig.LAN_ENABLED)return;
+        cancelInstall=false;installing=true;
+        job("Preparing model installation…",()->{
+            try{
+                phoneModel.close();
+                ModelDownload.install(this,p->runOnUiThread(()->{if(!isDestroyed())status.setText("Installing local model · "+p+"%");}),()->cancelInstall);
+                return "Downloaded and verified. Model stays on your phone.";
+            }finally{installing=false;}
+        },o->{usePc=false;recent.clear();updateBadge();say((String)o);});
+    }
+    private void agentDraft(){if(!busy){String q=input.getText().toString();if(!q.startsWith("agent: "))input.setText("agent: "+q);input.setSelection(input.length());input.requestFocus();status.setText("Describe a phone task. BRAD will propose an action to review.");}}
+    private void reviewAction(PhoneActions action){
+        new AlertDialog.Builder(this).setTitle("Review phone action").setMessage(action.summary).setNegativeButton("Cancel",null).setPositiveButton("Open",(d,w)->launch(action.intent)).show();
+    }
+    private void planAction(String goal){
+        if(!phoneModel.installed()){say("Install a phone model first, or use exact commands such as timer 5 minutes.");return;}
+        job("Planning on this phone…",()->phoneModel.propose(goal),o->{
+            try{reviewAction(PhoneActions.parse((String)o));}
+            catch(Exception ex){say("I cannot safely resolve that task to a supported phone action. Try timer 5 minutes, alarm 07:30, or an explicit dialer, SMS draft or calendar request.");}
+        });
     }
     private void devices(){
         if(!BuildConfig.LAN_ENABLED)return;
@@ -116,7 +153,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(2),dp(3),dp(2),dp(3));parent.addView(b,p);
         b.setMinHeight(dp(44));
         if(name.equals("Send")){b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENT));b.setTextColor(BG);}
-        if(!name.equals("Stop voice"))controls.add(b);
+        if(!name.equals("Stop"))controls.add(b);
     }
     private void log(String who,String value){
         TextView label=text(who,11,who.equals("YOU")?0xffb9d1ff:ACCENT);label.setTypeface(null,Typeface.BOLD);chat.addView(label);
@@ -154,6 +191,8 @@ public class MainActivity extends Activity {
         String q=input.getText().toString().trim();if(q.isEmpty())return;
         if(q.length()>4000){status.setText("Maximum 4,000 characters");return;}
         input.setText("");log("YOU",q);
+        if(q.toLowerCase(Locale.ROOT).startsWith("agent:")){String goal=q.substring(6).trim();if(goal.isEmpty()){say("Describe a phone task.");return;}planAction(goal);return;}
+        try{PhoneActions exact=PhoneActions.exact(q);if(exact!=null){reviewAction(exact);return;}}catch(Exception ex){say(String.valueOf(ex.getMessage()));return;}
         if(local(q))return;
         pendingPrompt=q;
         if(usePc&&pc!=null&&BuildConfig.LAN_ENABLED){
@@ -161,7 +200,7 @@ public class MainActivity extends Activity {
             job("Thinking on paired PC…",()->session.chat(q),o->{pendingPrompt=null;say(((JSONObject)o).getString("reply"));});
             return;
         }
-        if(!phoneModel.installed()){pendingPrompt=null;input.setText(q);say("Import a local .litertlm model using Local model. No internet or PC is needed for inference once imported.");return;}
+        if(!phoneModel.installed()){pendingPrompt=null;input.setText(q);say("Install or import your model once. No PC needed.");modelSetup();return;}
         String context=String.join("\n",recent);
         job("Thinking on this phone…",()->phoneModel.answer(q,context),o->{
             pendingPrompt=null;String reply=(String)o;recent.addLast("User: "+q);recent.addLast("BRAD: "+reply);
@@ -303,5 +342,5 @@ public class MainActivity extends Activity {
     }
     @Override protected void onStart(){super.onStart();foreground=true;}
     @Override protected void onStop(){foreground=false;recording=false;if(recognizer!=null){recognizer.cancel();recognizer.destroy();recognizer=null;setBusy(false,"Voice stopped");}if(tts!=null)tts.stop();super.onStop();}
-    @Override protected void onDestroy(){recording=false;if(recognizer!=null)recognizer.destroy();if(tts!=null)tts.shutdown();worker.execute(()->{try{phoneModel.close();}catch(Exception ignored){}});worker.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){cancelInstall=true;recording=false;if(recognizer!=null)recognizer.destroy();if(tts!=null)tts.shutdown();worker.execute(()->{try{phoneModel.close();}catch(Exception ignored){}});worker.shutdown();super.onDestroy();}
 }

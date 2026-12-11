@@ -26,10 +26,10 @@ final class SignalOrb extends View {
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
         float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)*.84f;
-        p.setStyle(Paint.Style.FILL);p.setColor(0xff102b2b);c.drawCircle(x,y,r*.64f,p);
-        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,r*.015f));p.setColor(0xff27494c);
+        p.setStyle(Paint.Style.FILL);p.setColor(0xff171717);c.drawCircle(x,y,r*.64f,p);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,r*.015f));p.setColor(0xff404040);
         c.drawCircle(x,y,r,p);c.drawCircle(x,y,r*.81f,p);
-        p.setColor(active?0xff86ebd2:0xff4c9f96);p.setStrokeWidth(Math.max(1.5f,r*.025f));
+        p.setColor(active?0xfff5f5f5:0xffa0a0a0);p.setStrokeWidth(Math.max(1.5f,r*.025f));
         c.drawArc(x-r*.9f,y-r*.9f,x+r*.9f,y+r*.9f,active?phase*100-90:-90,100+phase*100,false,p);
         c.drawCircle(x,y,r*.64f,p);
         Path wave=new Path();wave.moveTo(x-r*.47f,y);
