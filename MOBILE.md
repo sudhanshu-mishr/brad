@@ -36,3 +36,6 @@ Use SDK 36 (target API 36); previous API 35 instructions are superseded. Use the
 
 ## 0.4.1 readiness
 After download or import, the app attempts actual local CPU generation before declaring setup complete. A model can exist on disk even if the runtime check fails; the badge distinguishes installed from a successful generation in the current process. Tools → Check local AI repeats the check. This does not measure response quality, memory stability, voice accuracy or network isolation. Stop can pause download; native inference is not yet interruptible. Imported or verified downloaded weights replace the previous model before this test; keep a copy if switching models.
+
+## Performance update
+See PERFORMANCE.md. Local chat streams with the pinned LiteRT-LM callback; CPU is default, experimental GPU opt-in falls back on initialization failure. Optional live voice queues sentences using installed offline TTS. Tools can measure local latency and release the loaded engine without deleting weights. Background idle releases occur after 90 seconds when safe. Stop discards output but does not instantly cancel the native decode. Device testing required.

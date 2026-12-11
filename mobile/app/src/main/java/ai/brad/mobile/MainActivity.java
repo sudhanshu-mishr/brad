@@ -34,6 +34,16 @@ public class MainActivity extends Activity {
     private TextView status,badge;
     private Pairing pc;
     private PhoneModel phoneModel;
+    private final Handler idleHandler=new Handler(Looper.getMainLooper());
+    private volatile boolean discardChat=false;
+    private TextView liveReply;
+    private boolean streamVoice=false, speakingStream=false;
+    private int spokenOffset=0;
+    private final Runnable idleRelease=()->{
+        if(!foreground&&!worker.isShutdown())worker.execute(()->{
+            if(!foreground)try{phoneModel.close();}catch(Exception|LinkageError ignored){}
+        });
+    };
     private boolean usePc=false;
     private SignalOrb orb;
     private ProgressBar progress;
@@ -61,6 +71,7 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         phoneModel=new PhoneModel(this);
+        streamVoice=getSharedPreferences("brad-performance",MODE_PRIVATE).getBoolean("streamVoice",false);
         getWindow().getDecorView().setSystemUiVisibility(0);
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(18),dp(14),dp(18),dp(12));body.setBackgroundColor(BG);
         if(Build.VERSION.SDK_INT>=35) body.setOnApplyWindowInsetsListener((v,insets)->{
@@ -81,7 +92,7 @@ public class MainActivity extends Activity {
         files=new LinearLayout(this);files.setOrientation(LinearLayout.VERTICAL);files.setVisibility(View.GONE);chat.addView(files);
         input=new EditText(this);input.setTextColor(FG);input.setHintTextColor(MUTED);input.setHint("Ask anything, or give me a task…");input.setTextSize(15);input.setMinLines(2);input.setMaxLines(4);input.setBackground(round(PANEL));input.setPadding(dp(12),dp(8),dp(12),dp(8));body.addView(input,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout actions=row();button(actions,"Voice",()->voice(false));button(actions,"Agent",this::agentDraft);button(actions,"Send",this::send);
-        button(actions,"Stop",()->{cancelInstall=true;cancelVoice=true;stopVoice();if(installing)status.setText("Pausing model setup…");else if(busy)status.setText("Waiting for active local task to finish…");});body.addView(actions);
+        button(actions,"Stop",()->{cancelInstall=true;cancelVoice=true;discardChat=true;stopVoice();if(installing)status.setText("Pausing model setup…");else if(busy)status.setText("Output stopped · waiting for native task");});body.addView(actions);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);progress.setVisibility(View.INVISIBLE);body.addView(progress,new LinearLayout.LayoutParams(-1,dp(3)));
         status=text("Ready · no cloud AI",12,MUTED);body.addView(status);
         welcome();
@@ -111,7 +122,10 @@ public class MainActivity extends Activity {
         ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> tasks=new ArrayList<>();
         labels.add("Phone files");tasks.add(this::pickFile);
         labels.add("Private notes");tasks.add(this::showNotes);
-        labels.add("Check local AI");tasks.add(this::checkModel);
+        labels.add("Check local AI / benchmark");tasks.add(this::checkModel);
+        labels.add("Performance / accelerator");tasks.add(this::performanceSettings);
+        labels.add("Release model memory");tasks.add(this::releaseModel);
+        labels.add(streamVoice?"Turn live voice off":"Turn live voice on");tasks.add(()->{streamVoice=!streamVoice;getSharedPreferences("brad-performance",MODE_PRIVATE).edit().putBoolean("streamVoice",streamVoice).apply();if(!streamVoice)stopVoice();status.setText(streamVoice?"Live voice enabled for local chat":"Live voice disabled");});
         labels.add("Speak last reply");tasks.add(this::speak);
         if(BuildConfig.LAN_ENABLED){
             labels.add("Pair / manage devices");tasks.add(this::devices);
@@ -148,11 +162,24 @@ public class MainActivity extends Activity {
     private void checkModel(){
         if(!phoneModel.installed()){modelSetup();return;}
         job("Checking model on this phone…",()->phoneModel.selfTest(),o->{
-            updateBadge();say("Local model check passed. The phone generated a response using its own CPU. You can now try airplane mode.");
+            updateBadge();say("Local generation passed. "+phoneModel.lastStats()+"\nTry again in airplane mode to verify independent operation.");
         });
     }
+    private void performanceSettings(){
+        if(busy)return;
+        new AlertDialog.Builder(this).setTitle("Local accelerator").setMessage(
+            "Current: "+phoneModel.backend()+"\n"+phoneModel.lastStats()+"\n\nCPU is the compatibility default. GPU is experimental; unsupported initialization falls back to CPU. No vendor NPU runtime is bundled. Model weights stay on the phone.")
+            .setNegativeButton("Close",null).setNeutralButton("CPU",(d,w)->switchBackend(false))
+            .setPositiveButton("Try GPU",(d,w)->switchBackend(true)).show();
+    }
+    private void switchBackend(boolean gpu){
+        job("Configuring local runtime…",()->{phoneModel.selectGpu(gpu);return phoneModel.installed()?phoneModel.selfTest():"";},o->{updateBadge();say(phoneModel.installed()?phoneModel.lastStats():"Backend selected for next model setup.");});
+    }
+    private void releaseModel(){
+        job("Releasing model memory…",()->{phoneModel.close();return "";},o->{updateBadge();status.setText("Model memory released · files retained");});
+    }
     private void updateBadge(){
-        badge.setText(usePc&&pc!=null?"PAIRED PC · PRIVATE LAN":phoneModel.verified()?"ON-DEVICE AI · READY":phoneModel.installed()?"ON-DEVICE · MODEL INSTALLED":"PHONE ONLY · IMPORT MODEL");
+        badge.setText(usePc&&pc!=null?"PAIRED PC · PRIVATE LAN":phoneModel.verified()?"ON-DEVICE AI · "+phoneModel.backend():phoneModel.installed()?"ON-DEVICE · MODEL INSTALLED":"PHONE ONLY · IMPORT MODEL");
     }
     private void modelSetup(){
         ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();
@@ -223,7 +250,7 @@ public class MainActivity extends Activity {
         if(name.equals("Send")){b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENT));b.setTextColor(BG);}
         if(!name.equals("Stop"))controls.add(b);
     }
-    private void log(String who,String value){
+    private TextView log(String who,String value){
         boolean user=who.equals("YOU");
         LinearLayout message=new LinearLayout(this);message.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,-2);mp.topMargin=dp(12);mp.bottomMargin=dp(6);
@@ -239,6 +266,7 @@ public class MainActivity extends Activity {
         }
         while(chat.getChildCount()>64)chat.removeViewAt(0);
         scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        return bubble;
     }
     private void say(String value){lastReply=value;log("BRAD",value);}
     private void setBusy(boolean value,String label){busy=value;for(Button b:controls)b.setEnabled(!value);input.setEnabled(!value);status.setText(label);if(orb!=null)orb.active(value);if(progress!=null){progress.setIndeterminate(true);progress.setVisibility(value?View.VISIBLE:View.INVISIBLE);}}
@@ -247,10 +275,10 @@ public class MainActivity extends Activity {
         worker.execute(()->{
             try{Object value=task.run();runOnUiThread(()->{
                 if(isDestroyed())return;setBusy(false,"Ready · local");
-                if(!foreground){if(pendingPrompt!=null&&input.getText().length()==0)input.setText(pendingPrompt);pendingPrompt=null;return;}
+                if(!foreground){if(liveReply!=null){liveReply.append("\n[Output interrupted]");liveReply=null;}if(pendingPrompt!=null&&input.getText().length()==0)input.setText(pendingPrompt);pendingPrompt=null;return;}
                 try{result.accept(value);}catch(Exception e){status.setText("Error: "+e.getMessage());}
             });}
-            catch(Exception|LinkageError e){runOnUiThread(()->{if(!isDestroyed()){setBusy(false,"Operation failed");updateBadge();if(pendingPrompt!=null&&input.getText().length()==0)input.setText(pendingPrompt);pendingPrompt=null;if(foreground)log("SYSTEM",String.valueOf(e.getMessage()));}});}
+            catch(Exception|LinkageError e){runOnUiThread(()->{if(!isDestroyed()){setBusy(false,"Operation failed");if(liveReply!=null){liveReply.append("\n[Generation incomplete]");liveReply=null;stopVoice();}updateBadge();if(pendingPrompt!=null&&input.getText().length()==0)input.setText(pendingPrompt);pendingPrompt=null;if(foreground)log("SYSTEM",String.valueOf(e.getMessage()));}});}
         });
     }
     private void pair(){
@@ -267,6 +295,7 @@ public class MainActivity extends Activity {
     private void disconnect(){pc=null;usePc=false;recent.clear();downloadPair=null;downloadName=null;downloadPath=null;updateBadge();status.setText("Disconnected. Phone-local AI and commands remain available.");}
     private void send(){
         if(busy)return;
+        stopVoice();discardChat=false;
         String q=input.getText().toString().trim();if(q.isEmpty())return;
         if(q.length()>4000){status.setText("Maximum 4,000 characters");return;}
         input.setText("");log("YOU",q);
@@ -281,9 +310,19 @@ public class MainActivity extends Activity {
         }
         if(!phoneModel.installed()){pendingPrompt=null;input.setText(q);say("Install or import your model once. No PC needed.");modelSetup();return;}
         String context=String.join("\n",recent);
-        job("Thinking on this phone…",()->phoneModel.answer(q,context),o->{
-            pendingPrompt=null;String reply=(String)o;recent.addLast("User: "+q);recent.addLast("BRAD: "+reply);
-            while(recent.size()>6)recent.removeFirst();updateBadge();say(reply);
+        liveReply=log("BRAD","");spokenOffset=0;
+        speakingStream=streamVoice&&prepareOfflineVoice();
+        final TextView target=liveReply;
+        job("Thinking on this phone…",()->phoneModel.answerStreaming(q,context,partial->runOnUiThread(()->{
+            if(!isDestroyed()&&foreground&&!discardChat&&busy&&liveReply==target){
+                target.setText(partial);feedVoice(partial,false);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+            }
+        })),o->{
+            pendingPrompt=null;String reply=(String)o;
+            if(discardChat){target.append("\n[Stopped]");liveReply=null;speakingStream=false;status.setText("Output stopped");return;}
+            target.setText(reply);feedVoice(reply,true);speakingStream=false;liveReply=null;
+            lastReply=reply;recent.addLast("User: "+q);recent.addLast("BRAD: "+reply);
+            while(recent.size()>6)recent.removeFirst();updateBadge();status.setText(phoneModel.lastStats());
         });
     }
     private boolean local(String command){
@@ -411,16 +450,31 @@ public class MainActivity extends Activity {
             },o->{if(!cancelVoice){input.setText((String)o);status.setText("SARA transcript ready · review then Send");}else status.setText("Voice result discarded");});
         }).show();
     }
-    private void stopVoice(){cancelVoice=true;recording=false;if(recognizer!=null){SpeechRecognizer active=recognizer;recognizer=null;active.cancel();active.destroy();setBusy(false,"Voice stopped");}if(tts!=null)tts.stop();}
-    private void speak(){
-        if(!ttsReady||tts==null||lastReply.isEmpty()){status.setText("Offline voice not ready");return;}
+    private void stopVoice(){speakingStream=false;cancelVoice=true;recording=false;if(recognizer!=null){SpeechRecognizer active=recognizer;recognizer=null;active.cancel();active.destroy();setBusy(false,"Voice stopped");}if(tts!=null)tts.stop();}
+    private boolean prepareOfflineVoice(){
+        if(!ttsReady||tts==null)return false;
         android.speech.tts.Voice selected=null;
         if(tts.getVoices()!=null)for(android.speech.tts.Voice v:tts.getVoices())if(!v.isNetworkConnectionRequired()&&v.getLocale().getLanguage().equals("en")){if(selected==null||v.getLocale().getCountry().equals("IN"))selected=v;}
-        if(selected==null){status.setText("Install an offline English voice in Android settings");return;}
-        if(tts.setVoice(selected)!=TextToSpeech.SUCCESS){status.setText("Cannot select offline voice");return;}
+        return selected!=null&&tts.setVoice(selected)==TextToSpeech.SUCCESS;
+    }
+    private void feedVoice(String full,boolean done){
+        if(!speakingStream||!foreground||discardChat||tts==null)return;
+        while(spokenOffset<full.length()){
+            String rest=full.substring(spokenOffset);
+            Matcher boundary=Pattern.compile("[.!?।]\\s+|\\n").matcher(rest);
+            int end=boundary.find()?boundary.end():0;
+            if(end==0&&rest.length()>=180){end=rest.lastIndexOf(' ',180);if(end<40)end=180;}
+            if(end==0&&done)end=rest.length();
+            if(end==0)break;
+            String part=rest.substring(0,end).trim();spokenOffset+=end;
+            if(!part.isEmpty())tts.speak(part,TextToSpeech.QUEUE_ADD,null,"brad-"+spokenOffset);
+        }
+    }
+    private void speak(){
+        if(lastReply.isEmpty()||!prepareOfflineVoice()){status.setText("Install a supported offline voice or generate a reply first");return;}
         tts.speak(lastReply.substring(0,Math.min(3000,lastReply.length())),TextToSpeech.QUEUE_FLUSH,null,"brad");
     }
-    @Override protected void onStart(){super.onStart();foreground=true;if(badge!=null)updateBadge();}
-    @Override protected void onStop(){foreground=false;stopVoice();super.onStop();}
-    @Override protected void onDestroy(){cancelInstall=true;cancelVoice=true;recording=false;if(recognizer!=null){SpeechRecognizer active=recognizer;recognizer=null;active.destroy();}if(tts!=null)tts.shutdown();worker.execute(()->{try{phoneModel.close();}catch(Exception ignored){}});worker.shutdown();super.onDestroy();}
+    @Override protected void onStart(){super.onStart();foreground=true;idleHandler.removeCallbacks(idleRelease);if(badge!=null)updateBadge();}
+    @Override protected void onStop(){foreground=false;discardChat=true;stopVoice();idleHandler.removeCallbacks(idleRelease);idleHandler.postDelayed(idleRelease,90000L);super.onStop();}
+    @Override protected void onDestroy(){idleHandler.removeCallbacks(idleRelease);discardChat=true;cancelInstall=true;cancelVoice=true;recording=false;if(recognizer!=null){SpeechRecognizer active=recognizer;recognizer=null;active.destroy();}if(tts!=null)tts.shutdown();worker.execute(()->{try{phoneModel.close();}catch(Exception ignored){}});worker.shutdown();super.onDestroy();}
 }

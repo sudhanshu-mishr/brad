@@ -44,3 +44,5 @@ See [PLATFORMS.md](PLATFORMS.md) for lightweight Windows/macOS/Linux source boot
 
 ## Performance preview
 See PERFORMANCE.md for local streaming chat and sentence-buffered TTS, automatic/explicit routing, optional quantized fast models, warm/unload controls, resident accelerator diagnostics, local benchmark runner and bounded parallel reviewed reads. Agent actions still require validation and approval. Real-device speed remains to be measured.
+
+Android 0.6 also adds streaming chat, optional live sentence voice, GPU initialization with CPU fallback, local latency display, explicit release and background idle memory management. The original Chrome local streaming remains unchanged.
