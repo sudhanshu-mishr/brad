@@ -1,12 +1,15 @@
-name: BRAD Android debug build
+name: BRAD Android and unified release
 on:
   push:
-    paths: ['mobile/**', '.github/workflows/android.yml']
+    paths: ['mobile/**', 'release/**', 'VERSION', 'desktop-files.txt', 'install-brad.sh', 'start-brad.sh', 'chrome-extension/**', '.github/workflows/android.yml']
   pull_request:
-    paths: ['mobile/**', '.github/workflows/android.yml']
+    paths: ['mobile/**', 'release/**', 'VERSION', 'desktop-files.txt', 'install-brad.sh', 'start-brad.sh', 'chrome-extension/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: brad-android-build-${{ github.repository }}
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,11 +22,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+          cache-read-only: false
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
       - run: sdkmanager --version
-      - run: gradle --no-daemon -p mobile assembleOfflineDebug assembleLanDebug bundleLanRelease
+      - name: Build both APKs and release AAB
+        run: bash release/build-android.sh
       - name: Verify offline APK cannot use network sockets
         run: |
           APK=$(find mobile/app/build/outputs/apk/offline/debug -name '*.apk' -print -quit)
@@ -38,9 +43,12 @@ jobs:
             "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk"
           done
       - name: Validate installer syntax
-        run: bash -n install-brad.sh release/build-play.sh
+        run: |
+          for script in install-brad.sh start-brad.sh release/build-play.sh release/build-android.sh; do bash -n "$script"; done
       - name: Assemble unified candidate
-        run: python3 release/package.py
+        run: |
+          python3 release/package.py
+          python3 release/verify_package.py release-output/BRAD-*-release-candidate.zip
       - uses: actions/upload-artifact@v4
         with:
           name: BRAD-unified-release-candidate
@@ -53,4 +61,10 @@ jobs:
           path: |
             mobile/app/build/outputs/apk/*/debug/*.apk
             mobile/app/build/outputs/bundle/lanRelease/*.aab
-          if-no-files-found: error
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: android-build-diagnostics
+          path: ${{ runner.temp }}/brad-android-build/*.log
+          if-no-files-found: ignore

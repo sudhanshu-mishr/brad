@@ -20,18 +20,18 @@ def sha(path):
     return h.hexdigest()
 
 def main():
-    paths=subprocess.check_output(["git","ls-files","-z"],cwd=ROOT).decode().split("\0")
-    paths=[p for p in paths if p]
+    paths=[p for p in subprocess.check_output(["git","ls-files","-z"],cwd=ROOT).decode().split("\0") if p]
+    desktop_paths=(ROOT/"desktop-files.txt").read_text().splitlines()
+    if len(desktop_paths)!=len(set(desktop_paths)) or any(p not in paths for p in desktop_paths):
+        raise ValueError("Desktop manifest contains duplicate or untracked paths")
     desktop=OUT/f"brad-desktop-linux-{VERSION}.tar.gz"
     chrome=OUT/f"brad-chrome-{VERSION}.zip"
     with tarfile.open(desktop,"w:gz") as t:
-        for p in paths:
-            if p.startswith(("mobile/",".github/","chrome-extension/","release/")):continue
-            t.add(ROOT/p,arcname=p,recursive=False)
-        # Desktop native messaging setup also needs its optional extension sources.
-        for p in paths:
-            if p.startswith("chrome-extension/") and not p.endswith(".test.cjs"):
-                t.add(ROOT/p,arcname=p,recursive=False)
+        for p in desktop_paths:
+            source=ROOT/p
+            if source.is_symlink() or not source.is_file():
+                raise ValueError(f"Unsafe desktop package member: {p}")
+            t.add(source,arcname=p,recursive=False)
     with zipfile.ZipFile(chrome,"w",zipfile.ZIP_DEFLATED) as z:
         for p in paths:
             if p.startswith("chrome-extension/") and not p.endswith(".test.cjs"):z.write(ROOT/p,p.removeprefix("chrome-extension/"))

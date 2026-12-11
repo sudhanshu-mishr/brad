@@ -35,3 +35,6 @@ Native Android now has a separate network-permission-free Offline APK and option
 
 ## Unified BRAD release candidate 0.4.0
 See [INSTALL.md](INSTALL.md) for the user-local Linux installer, Android setup and Chrome installation. Android targets API 36 and has a resumable model setup, compact monochrome chat, grouped tools and local flag/privacy controls. The Android workflow builds both debug APKs and an unsigned release AAB, checks 16 KiB alignment and creates a unified archive if gates pass. See [PLAY_RELEASE.md](PLAY_RELEASE.md) for signing, real-device validation and remaining Play policy requirements. No final Play Store readiness or production guarantee.
+
+## 0.4.1 release reliability
+Android CI retries transient repository failures only, retains dependency caches on branches, and checks the unified archive's manifest and checksums. Linux setup resumes interrupted installation and provisions a dedicated BRAD model cache shared across versions. Android first setup tests actual local generation before reporting success; Tools → Check local AI repeats the check. No hardware compatibility or production approval is implied by build success.

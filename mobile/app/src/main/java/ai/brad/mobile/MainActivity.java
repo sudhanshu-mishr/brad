@@ -111,6 +111,7 @@ public class MainActivity extends Activity {
         ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> tasks=new ArrayList<>();
         labels.add("Phone files");tasks.add(this::pickFile);
         labels.add("Private notes");tasks.add(this::showNotes);
+        labels.add("Check local AI");tasks.add(this::checkModel);
         labels.add("Speak last reply");tasks.add(this::speak);
         if(BuildConfig.LAN_ENABLED){
             labels.add("Pair / manage devices");tasks.add(this::devices);
@@ -144,8 +145,14 @@ public class MainActivity extends Activity {
                 }catch(JSONException e){status.setText("Could not save flag");}
             }).show();
     }
+    private void checkModel(){
+        if(!phoneModel.installed()){modelSetup();return;}
+        job("Checking model on this phone…",()->phoneModel.selfTest(),o->{
+            updateBadge();say("Local model check passed. The phone generated a response using its own CPU. You can now try airplane mode.");
+        });
+    }
     private void updateBadge(){
-        badge.setText(usePc&&pc!=null?"PAIRED PC · PRIVATE LAN":phoneModel.installed()?"ON-DEVICE AI · LOCAL ONLY":"PHONE ONLY · IMPORT MODEL");
+        badge.setText(usePc&&pc!=null?"PAIRED PC · PRIVATE LAN":phoneModel.verified()?"ON-DEVICE AI · READY":phoneModel.installed()?"ON-DEVICE · MODEL INSTALLED":"PHONE ONLY · IMPORT MODEL");
     }
     private void modelSetup(){
         ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();
@@ -179,7 +186,10 @@ public class MainActivity extends Activity {
             try{
                 phoneModel.close();
                 ModelDownload.install(this,p->runOnUiThread(()->{if(!isDestroyed()){progress.setIndeterminate(false);progress.setMax(100);progress.setProgress(p,true);status.setText("Installing local model · "+p+"%");}}),()->cancelInstall);
-                return "Downloaded and verified. Model stays on your phone.";
+                if(cancelInstall)throw new IOException("Setup paused. Run Check local AI to finish.");
+                runOnUiThread(()->{if(!isDestroyed()){progress.setIndeterminate(true);status.setText("Testing local model on this phone…");}});
+                phoneModel.selfTest();
+                return "Model downloaded, checksum verified and local inference tested. You can use BRAD without internet.";
             }finally{installing=false;}
         },o->{usePc=false;recent.clear();updateBadge();say((String)o);});
     }
@@ -240,7 +250,7 @@ public class MainActivity extends Activity {
                 if(!foreground){if(pendingPrompt!=null&&input.getText().length()==0)input.setText(pendingPrompt);pendingPrompt=null;return;}
                 try{result.accept(value);}catch(Exception e){status.setText("Error: "+e.getMessage());}
             });}
-            catch(Exception|LinkageError e){runOnUiThread(()->{if(!isDestroyed()){setBusy(false,"Operation failed");if(pendingPrompt!=null&&input.getText().length()==0)input.setText(pendingPrompt);pendingPrompt=null;if(foreground)log("SYSTEM",String.valueOf(e.getMessage()));}});}
+            catch(Exception|LinkageError e){runOnUiThread(()->{if(!isDestroyed()){setBusy(false,"Operation failed");updateBadge();if(pendingPrompt!=null&&input.getText().length()==0)input.setText(pendingPrompt);pendingPrompt=null;if(foreground)log("SYSTEM",String.valueOf(e.getMessage()));}});}
         });
     }
     private void pair(){
@@ -273,7 +283,7 @@ public class MainActivity extends Activity {
         String context=String.join("\n",recent);
         job("Thinking on this phone…",()->phoneModel.answer(q,context),o->{
             pendingPrompt=null;String reply=(String)o;recent.addLast("User: "+q);recent.addLast("BRAD: "+reply);
-            while(recent.size()>6)recent.removeFirst();say(reply);
+            while(recent.size()>6)recent.removeFirst();updateBadge();say(reply);
         });
     }
     private boolean local(String command){
@@ -343,7 +353,7 @@ public class MainActivity extends Activity {
         Uri uri=data.getData();
         if(request==MODEL){
             final String hash=expectedModelHash;expectedModelHash="";
-            job("Importing model to private storage…",()->{phoneModel.close();return ModelImport.install(this,uri,hash);},o->{usePc=false;recent.clear();updateBadge();say("Local model imported. SHA-256: "+o+"\nFirst inference will validate runtime compatibility.");});
+            job("Importing model to private storage…",()->{phoneModel.close();String digest=ModelImport.install(this,uri,hash);runOnUiThread(()->{if(!isDestroyed())status.setText("Testing imported model locally…");});phoneModel.selfTest();return digest;},o->{usePc=false;recent.clear();updateBadge();say("Local model imported and inference tested. SHA-256: "+o);});
         }else if(request==OPEN){
             Intent view=new Intent(Intent.ACTION_VIEW);String mime=getContentResolver().getType(uri);view.setDataAndType(uri,mime==null?"application/octet-stream":mime);view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);launch(view);
         }else if(request==SAVE&&downloadPair!=null&&downloadPair==pc&&downloadPath!=null){

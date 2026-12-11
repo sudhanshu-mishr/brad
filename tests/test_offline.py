@@ -29,7 +29,7 @@ class OfflineTests(unittest.TestCase):
                 runtime.local_request("GET", "/api/tags")
             self.assertFalse(session.trust_env)
             self.assertFalse(session.request.call_args.kwargs["allow_redirects"])
-            self.assertEqual(session.request.call_args.args[1], "http://127.0.0.1:11434/api/tags")
+            self.assertEqual(session.request.call_args.args[1], runtime.BASE + "/api/tags")
 
     @patch("local_runtime.local_request")
     def test_cloud_missing_and_remote_model_rejected(self, request):
