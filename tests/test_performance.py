@@ -8,6 +8,8 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual(mode_for("What is a GPU?","Auto"),"Fast chat")
         self.assertEqual(mode_for("Open a website and type","Auto"),"Agent")
         self.assertEqual(mode_for("hello","Deep chat"),"Deep chat")
+        self.assertEqual(mode_for("Summarize my files","Auto"),"Agent")
+        self.assertEqual(mode_for("Explain GPU architecture in detail","Auto"),"Deep chat")
     @patch("performance.rt.require_local_model")
     def test_installed_fast_only(self,require):
         with patch.dict("os.environ",{"BRAD_FAST_MODEL":FAST_Q4}):

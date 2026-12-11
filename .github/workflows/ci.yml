@@ -18,6 +18,8 @@ jobs:
       - run: python -m pip install 'requests>=2.32,<3' 'Flask>=3.0,<4'
       - run: python -m compileall -q brad.py local_runtime.py companion.py desktop_session.py brad_desktop.py sara_voice.py sara_worker.py offline_doctor.py
       - run: python -m unittest discover -s tests -v
+      - name: Actual desktop UI smoke (simulated model)
+        run: xvfb-run -a python qa/desktop_smoke.py
       - run: npm --prefix sara test
       - run: npm --prefix sara run check
       - run: bash -n setup-brad.sh start-brad.sh

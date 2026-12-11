@@ -10,6 +10,7 @@ PERFORMANCE.md
 PLATFORMS.md
 PLAY_RELEASE.md
 PRIVACY_DRAFT.md
+QA.md
 README.md
 RELEASE_CHECKLIST.md
 SARA.md
@@ -43,6 +44,7 @@ mobile_server.py
 offline_doctor.py
 performance.py
 platform_runtime.py
+qa/desktop_smoke.py
 requirements.txt
 sara/audio.mjs
 sara/audio.test.mjs
@@ -60,6 +62,7 @@ tests/test_chrome.py
 tests/test_companion.py
 tests/test_core.py
 tests/test_desktop_session.py
+tests/test_integration.py
 tests/test_mobile_server.py
 tests/test_offline.py
 tests/test_performance.py

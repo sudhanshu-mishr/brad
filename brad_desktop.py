@@ -163,6 +163,8 @@ class Desktop:
                 if kind=="plan":self.cancel_event=None
                 if cancelled:ok=False;value="Generation stopped. No actions executed."
                 if kind=="plan" and not ok:
+                    if self.live:
+                        self.chat.configure(state="normal");self.chat.insert("end","\n[Stopped]" if cancelled else "\n[Incomplete response]");self.chat.configure(state="disabled")
                     self.end_live()
                     self.stop_speech()
                 self.busy=False
@@ -365,7 +367,7 @@ class Desktop:
         # Auto mode is limited to exact user-authored shortcut requests, not arbitrary model plans.
         from fast_commands import quick_plan
         pending=list(self.session.pending)
-        return bool(pending) and all(a["kind"] in {"list_files","find_files","system_status","open_app"} and a.get("name")!="terminal" for a in pending)
+        return bool(pending) and all(a["kind"] in {"list_files","find_files","system_status","read_file","open_app"} and a.get("name")!="terminal" for a in pending)
 
     def batch(self,auto=False):
         if self.busy or not self.routine_only(): return

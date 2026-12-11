@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private TextView liveReply;
     private boolean streamVoice=false, speakingStream=false;
     private int spokenOffset=0;
+    private volatile boolean foreground=true;
     private final Runnable idleRelease=()->{
         if(!foreground&&!worker.isShutdown())worker.execute(()->{
             if(!foreground)try{phoneModel.close();}catch(Exception|LinkageError ignored){}
@@ -54,7 +55,6 @@ public class MainActivity extends Activity {
     private volatile boolean cancelVoice=false;
     private final ArrayDeque<String> recent=new ArrayDeque<>();
     private boolean busy,pcVoice;
-    private volatile boolean foreground=true;
     private volatile boolean recording;
     private SpeechRecognizer recognizer;
     private TextToSpeech tts;
@@ -227,6 +227,7 @@ public class MainActivity extends Activity {
     private void planAction(String goal){
         if(!phoneModel.installed()){say("Install a phone model first, or use exact commands such as timer 5 minutes.");return;}
         job("Planning on this phone…",()->phoneModel.propose(goal),o->{
+            if(discardChat){status.setText("Action proposal cancelled");return;}
             try{reviewAction(PhoneActions.parse((String)o));}
             catch(Exception ex){say("I cannot safely resolve that task to a supported phone action. Try timer 5 minutes, alarm 07:30, or an explicit dialer, SMS draft or calendar request.");}
         });
@@ -305,7 +306,7 @@ public class MainActivity extends Activity {
         pendingPrompt=q;
         if(usePc&&pc!=null&&BuildConfig.LAN_ENABLED){
             Pairing session=pc;
-            job("Thinking on paired PC…",()->session.chat(q),o->{pendingPrompt=null;say(((JSONObject)o).getString("reply"));});
+            job("Thinking on paired PC…",()->session.chat(q),o->{pendingPrompt=null;if(discardChat){status.setText("Output stopped");return;}say(((JSONObject)o).getString("reply"));});
             return;
         }
         if(!phoneModel.installed()){pendingPrompt=null;input.setText(q);say("Install or import your model once. No PC needed.");modelSetup();return;}

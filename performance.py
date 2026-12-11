@@ -9,11 +9,19 @@ LIGHT="qwen2.5:0.5b-instruct-q4_K_M"
 FAST_MODELS=(FAST_Q4,FAST_Q8,LIGHT,"qwen2.5:1.5b","qwen2.5:0.5b")
 CHAT_PREFIX=re.compile(r"^(what (?:is|are|does|do)|why (?:is|are|does|do)|how (?:does|do|is|are)|explain|define|translate|summarize|hello\b|hi\b|namaste\b|samjhao\b)",re.I)
 READ_ONLY={"list_files","find_files","system_status","read_file"}
+# Conservative routing: informational requests remain read-only, and requests
+# that refer to personal files or device actions go to the reviewed planner.
+TASK_SIGNAL=re.compile(r"\b(?:my (?:files?|documents?|notes?|folder|calendar|messages?)|(?:open|launch|find|read|create|send|delete|move|rename|download|upload|click) (?:my|the|a|an|this|that|files?|folders?|app|website|browser|calculator|terminal|chrome|message|note|document)|(?:files?|folder|calculator|chrome|app) (?:kholo|dikhao|khol do))\b",re.I)
+DEEP_SIGNAL=re.compile(r"\b(?:derive|prove|compare|step.by.step|in detail|deep analysis|trade.off|debug|architecture|rigorous|comprehensive)\b",re.I)
 
 def mode_for(prompt,mode):
     if mode not in {"Auto","Fast chat","Deep chat","Agent"}:raise ValueError("Unknown mode")
     if mode!="Auto":return mode
-    return "Fast chat" if len(prompt)<=400 and CHAT_PREFIX.search(prompt.strip()) else "Agent"
+    text=prompt.strip()
+    if TASK_SIGNAL.search(text):return "Agent"
+    if CHAT_PREFIX.search(text):
+        return "Deep chat" if len(text)>400 or DEEP_SIGNAL.search(text) else "Fast chat"
+    return "Agent"
 
 def chat_model(primary,mode):
     if mode=="Deep chat":return primary
