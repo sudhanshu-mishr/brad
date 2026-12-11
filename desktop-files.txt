@@ -34,6 +34,7 @@ companion.py
 desktop-files.txt
 desktop_bootstrap.py
 desktop_session.py
+device_pairing.py
 fast_commands.py
 file_agent.py
 hardware.py
@@ -71,6 +72,7 @@ tests/test_file_agent.py
 tests/test_integration.py
 tests/test_mobile_server.py
 tests/test_offline.py
+tests/test_pairing_setup.py
 tests/test_performance.py
 tests/test_platform_studio.py
 tests/test_sara_voice.py

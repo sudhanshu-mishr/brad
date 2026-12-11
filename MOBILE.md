@@ -39,3 +39,6 @@ After download or import, the app attempts actual local CPU generation before de
 
 ## Performance update
 See PERFORMANCE.md. Local chat streams with the pinned LiteRT-LM callback; CPU is default, experimental GPU opt-in falls back on initialization failure. Optional live voice queues sentences using installed offline TTS. Tools can measure local latency and release the loaded engine without deleting weights. Background idle releases occur after 90 seconds when safe. Stop discards output but does not instantly cancel the native decode. Device testing required.
+
+## Desktop pairing wizard
+Open desktop Tools → Mobile pairing, choose the private IP, click Start secure pairing, then copy the code into Android LAN edition Tools → Devices. No terminal command needed. Keep the pairing window open; Stop revokes the session. Same trusted Wi-Fi, OpenSSL and installed local runtime required. Microphone transcripts automatically submit to BRAD when recognized; phone action review remains in place. QR scanning not included yet.

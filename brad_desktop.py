@@ -315,7 +315,7 @@ class Desktop:
                          ("Release AI memory",self.release_memory),
                          ("Benchmark local inference",lambda:self.run("studio",lambda:json.dumps(benchmark(brad.MODEL),indent=2),"Measuring two local responses…")),
                          ("Analyze an image",self.vision),("Trim a video",self.trim),("Generate image (optional)",self.generate_image),
-                         ("WhatsApp draft",self.whatsapp),("Chrome setup",self.chrome_setup),("Mobile pairing",self.mobile_setup)]:
+                         ("WhatsApp draft",self.whatsapp),("Browser setup",self.chrome_setup),("Mobile pairing",self.mobile_setup)]:
             menu.add_command(label=label,command=fn)
         menu.tk_popup(self.tools_button.winfo_rootx(),self.tools_button.winfo_rooty()+self.tools_button.winfo_height())
 
@@ -361,16 +361,34 @@ class Desktop:
             self.run("studio",lambda:brad.execute({"kind":"open_url","url":url},True),"Opening WhatsApp draft…")
 
     def mobile_setup(self):
-        messagebox.showinfo("BRAD Mobile",
-            "Install the Android debug APK (see MOBILE.md). On a trusted Wi-Fi network run:\n\n"
-            "hostname -I\nbash start-mobile.sh --ip YOUR_PC_PRIVATE_IPV4\n\n"
-            "Keep Ollama running. Copy the private pairing code to Pair PC in BRAD Mobile. Stop the server to revoke access.")
+        from device_pairing import PairingWindow
+        PairingWindow(self.root)
 
     def chrome_setup(self):
+        from install_chrome import register_all,browser_configs
+        from platform_runtime import launch_app
         folder=Path(__file__).resolve().parent/"chrome-extension"
-        messagebox.showinfo("Optional Chrome extension",
-            "Open chrome://extensions, enable Developer mode, select Load unpacked and choose:\n\n"
-            +str(folder)+"\n\nCopy the extension ID and run bash install-chrome.sh YOUR_EXTENSION_ID in this repository. Keep Ollama running. See CHROME.md.")
+        dialog=tk.Toplevel(self.root);dialog.title("Connect browser");dialog.geometry("600x380")
+        ttk.Label(dialog,text="Connect your browser",font=("TkDefaultFont",17)).pack(pady=12)
+        ttk.Label(dialog,text="1. Open extensions, enable Developer mode, choose Load unpacked.\n2. Select the folder below.\n3. Copy its extension ID here and click Connect.",justify="left").pack(padx=12)
+        path=ttk.Entry(dialog);path.insert(0,str(folder));path.pack(fill="x",padx=16,pady=8)
+        path.configure(state="readonly")
+        browser=tk.StringVar(value="brave")
+        ttk.Combobox(dialog,textvariable=browser,values=tuple(browser_configs()),state="readonly").pack(pady=5)
+        def open_settings():
+            try:launch_app(browser.get(),brad.ROOT,browser.get()+"://extensions")
+            except Exception as exc:messagebox.showerror("Browser unavailable",str(exc),parent=dialog)
+        ttk.Button(dialog,text="Open browser extensions",command=open_settings).pack(pady=5)
+        entry=ttk.Entry(dialog);entry.pack(fill="x",padx=16,pady=8)
+        def connect():
+            try:
+                paths=register_all(entry.get().strip())
+                if not paths:raise RuntimeError("No supported browser profiles found. Open your browser first.")
+                messagebox.showinfo("Connected","Registered "+str(len(paths))+" browser profiles. Open BRAD extension and click Connect PC.",parent=dialog)
+                dialog.destroy()
+            except Exception as exc:messagebox.showerror("Connection failed",str(exc),parent=dialog)
+        ttk.Button(dialog,text="Connect installed browsers",command=connect).pack(pady=8)
+        ttk.Label(dialog,text="Firefox and Safari extensions require separate adapters.").pack(pady=5)
 
     def diagnose(self):
         if self.busy or self.session.pending: return

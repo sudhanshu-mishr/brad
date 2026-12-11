@@ -1,5 +1,5 @@
 """Per-user native messaging registration for one explicit extension ID."""
-import argparse,json,os,re,shlex,tempfile
+import argparse,json,os,re,shlex,tempfile,platform
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 HOST="com.brad.local"
@@ -27,19 +27,36 @@ def register(extension_id,config,root=ROOT):
     atomic(path,json.dumps(manifest,indent=2)+"\n",0o600)
     return path
 
+BROWSERS={"chrome":"google-chrome","chromium":"chromium","brave":"BraveSoftware/Brave-Browser","edge":"microsoft-edge","vivaldi":"vivaldi","opera":"opera"}
+def browser_configs():
+    if platform.system()!="Linux":return {}
+    root=Path(os.environ.get("XDG_CONFIG_HOME",Path.home()/".config"))
+    return {name:root/path for name,path in BROWSERS.items()}
+def register_all(extension_id):
+    configs=browser_configs()
+    if not configs:raise ValueError("Automatic native host registration currently supports Linux.")
+    return [register(extension_id,p) for p in configs.values() if p.is_dir()]
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("extension_id",nargs="?")
     p.add_argument("--chromium",action="store_true")
+    p.add_argument("--browser",choices=BROWSERS,default="chrome")
+    p.add_argument("--all",action="store_true")
     p.add_argument("--uninstall",action="store_true")
     args=p.parse_args()
-    config=Path(os.environ.get("XDG_CONFIG_HOME",Path.home()/".config"))/("chromium" if args.chromium else "google-chrome")
+    configs=browser_configs()
+    if not configs:p.error("Linux registration only")
+    config=configs["chromium" if args.chromium else args.browser]
     if args.uninstall:
         for path in (config/"NativeMessagingHosts"/(HOST+".json"),config/"brad-native"/"run-host"): path.unlink(missing_ok=True)
         print("Native host removed.")
         return
     if not args.extension_id: p.error("Provide the extension ID")
-    try: print("Registered:",register(args.extension_id,config))
+    try:
+        if args.all:
+            if args.uninstall:p.error("Select a single browser for uninstall")
+            for path in register_all(args.extension_id):print("Registered:",path)
+        else:print("Registered:",register(args.extension_id,config))
     except (OSError,ValueError) as exc: p.error(str(exc))
     print("Open the BRAD side panel and click Reconnect.")
 if __name__=="__main__": main()

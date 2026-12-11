@@ -285,7 +285,7 @@ public class MainActivity extends Activity {
     private void pair(){
         if(!BuildConfig.LAN_ENABLED){status.setText("Offline edition has no network permission");return;}
         EditText code=new EditText(this);code.setTextSize(12);code.setHint("Paste pairing JSON from your PC");code.setMinLines(3);
-        new AlertDialog.Builder(this).setTitle("Pair on private Wi-Fi").setMessage("On your PC run: bash start-mobile.sh --ip YOUR_PRIVATE_IP. Copy the code only from your own PC. Both devices must be on the same trusted network.")
+        new AlertDialog.Builder(this).setTitle("Pair on private Wi-Fi").setMessage("On desktop BRAD, open Tools → Mobile pairing and Start secure pairing. Copy the private code from your PC. Both devices must be on the same trusted Wi-Fi.")
             .setView(code).setNegativeButton("Cancel",null).setPositiveButton("Connect",(dialog,which)->{
                 try{
                     Pairing candidate=new Pairing(code.getText().toString());
@@ -422,7 +422,7 @@ public class MainActivity extends Activity {
             public void onReadyForSpeech(Bundle p){if(recognizer==active)status.setText("Listening on this phone…");}
             public void onBeginningOfSpeech(){}public void onRmsChanged(float v){}public void onBufferReceived(byte[] b){}public void onEndOfSpeech(){}public void onPartialResults(Bundle b){}public void onEvent(int type,Bundle b){}
             public void onError(int error){if(recognizer!=active)return;recognizer=null;active.destroy();setBusy(false,"Local speech unavailable ("+error+"). Install a device language pack or use SARA.");}
-            public void onResults(Bundle b){if(recognizer!=active)return;recognizer=null;active.destroy();setBusy(false,"Review transcript, then Send");ArrayList<String> list=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(list!=null&&!list.isEmpty())input.setText(list.get(0));}
+            public void onResults(Bundle b){if(recognizer!=active)return;recognizer=null;active.destroy();setBusy(false,"Speech recognized");ArrayList<String> list=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(foreground&&list!=null&&!list.isEmpty()){input.setText(list.get(0));send();}}
         });
         Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"en-IN");i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
         setBusy(true,"Preparing local voice…");
@@ -448,7 +448,7 @@ public class MainActivity extends Activity {
                 }finally{recording=false;try{rec.stop();}catch(Exception ignored){}rec.release();}
                 if(cancelVoice||!foreground||out.size()<11200)throw new IOException("Recording cancelled or too short");
                 byte[] audio=out.toByteArray();return session.request("/v1/voice",audio,"application/octet-stream").getString("transcript");
-            },o->{if(!cancelVoice){input.setText((String)o);status.setText("SARA transcript ready · review then Send");}else status.setText("Voice result discarded");});
+            },o->{if(!cancelVoice){input.setText((String)o);send();}else status.setText("Voice result discarded");});
         }).show();
     }
     private void stopVoice(){speakingStream=false;cancelVoice=true;recording=false;if(recognizer!=null){SpeechRecognizer active=recognizer;recognizer=null;active.cancel();active.destroy();setBusy(false,"Voice stopped");}if(tts!=null)tts.stop();}

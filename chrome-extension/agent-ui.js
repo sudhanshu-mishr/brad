@@ -76,14 +76,14 @@
   $("local-mic").addEventListener("click",async()=>{
     if(!supported())return status("Local voice unsupported. Use SARA with the native host.");
     if($("prompt").value.trim()&&!confirm("Replace the current draft with speech?"))return;
-    busy(true);
+    stopped=false;busy(true);
     try{
       const lang=$("language").value;
       if(await Speech.available({langs:[lang],processLocally:true})!=="available")throw Error("Install a local language pack using Voice setup.");
       const rec=new Speech();recognition=rec;rec.lang=lang;rec.processLocally=true;rec.interimResults=false;
-      rec.onresult=e=>{$("prompt").value=e.results[0][0].transcript.slice(0,4000);status("Review transcript; press Send to run.");};
+      let heard="";rec.onresult=e=>{heard=e.results[0][0].transcript.slice(0,4000);};
       rec.onerror=e=>status("Local speech error: "+e.error);
-      rec.onend=()=>{recognition=null;busy(false);};
+      rec.onend=()=>{recognition=null;busy(false);if(heard&&!stopped){$("prompt").value=heard;$("form").requestSubmit();}};
       rec.start();status("Listening on device…");
     }catch(e){recognition=null;busy(false);status(e.message);}
   });
